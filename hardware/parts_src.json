@@ -59,7 +59,7 @@
     {"id": "lift", "name": "Lift actuator", "color": "#8c949c",
      "meshes": [{"file": "lift", "explode": [-200, -350, 250]}],
      "material": "Linear actuator, 24 V via DC-DC from 48 V (est.); steel post and yoke",
-     "rating": "~1.5 kN, 350 mm stroke, lower 300 mm/s / raise 400 mm/s (sim), {lift_side} mm beside the auger axis",
+     "rating": "~1.5 kN, 500 mm stroke (lift 150 mm + ground gap up to 150 mm + 180 mm depth), lower 300 mm/s / raise 400 mm/s (sim), {lift_side} mm beside the auger axis",
      "mass": {"kg": 4, "basis": "est"},
      "cost": {"eur": 90, "basis": "est"},
      "notes": "Stands beside the column, clear of the cutter and shroud; the manual seesaw stays as fallback."},
@@ -76,10 +76,18 @@
      "notes": "Swapped at the field edge (~2 min); packs start charged in the sim."},
     {"id": "controller", "name": "Controller and sensors", "color": "#26364f",
      "meshes": [{"file": "controller", "explode": [-450, 0, 300]}],
-     "material": "Sealed box: Ada controller board, contactor, fuses; wheel encoders, bumper switches, radio stop receiver",
+     "material": "Sealed box: Ada controller board, contactor, fuses; wheel encoders, bumper switches (on the bumper), radio stop receiver",
      "rating": "Runs the RainPocket Ada core (same code as this page); 10 ms control tick",
      "mass": {"kg": 4, "basis": "est"},
      "cost": {"eur": 180, "basis": "est"},
-     "notes": "No phone or app needed; stop button latched until Reset."}
+     "notes": "No phone or app needed; stop button latched until Reset."},
+    {"id": "bumper", "name": "Front bumper and brackets", "color": "#f2c200",
+     "meshes": [{"file": "bumper_bar", "explode": [-450, 0, -60], "D": {"bumper_piece": "\"bar\""}},
+                {"file": "bumper_brackets", "explode": [-450, 0, -60], "D": {"bumper_piece": "\"brackets\""}, "color": "#3d4148"}],
+     "material": "Steel bar 40 x 70 mm (yellow) with two contact switches; cross beam, side stays, braces, drop plates and gussets in 40 x 40 steel tube",
+     "rating": "Bar {bump_ahead} mm ahead of the auger axis; stays at +/-{stay_y} mm, outside the shroud on both sides; ~10 mm switch travel stops the drive (sim: Obstacle)",
+     "mass": {"kg": 6, "basis": "est"},
+     "cost": {"eur": 55, "basis": "est"},
+     "notes": "v0.4: bolted to the chassis frame (no longer hung off the auger carriage); nothing enters the auger swept volume (clearance self-test)."}
   ]
 }

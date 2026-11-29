@@ -26,10 +26,12 @@
   "pulley_z": 420.0,
   "lift_side": 230.0,
   "cone_top_d": 380.0,
-  "pit_offset": 350.0
+  "pit_offset": 350.0,
+  "bump_ahead": 550.0,
+  "stay_y": 590.0
  },
- "total_mass_kg": 139.4,
- "total_cost_eur": 2405,
+ "total_mass_kg": 145.4,
+ "total_cost_eur": 2460,
  "parts": [
   {
    "id": "frame",
@@ -327,7 +329,7 @@
     }
    ],
    "material": "Linear actuator, 24 V via DC-DC from 48 V (est.); steel post and yoke",
-   "rating": "~1.5 kN, 350 mm stroke, lower 300 mm/s / raise 400 mm/s (sim), 230 mm beside the auger axis",
+   "rating": "~1.5 kN, 500 mm stroke (lift 150 mm + ground gap up to 150 mm + 180 mm depth), lower 300 mm/s / raise 400 mm/s (sim), 230 mm beside the auger axis",
    "mass": {
     "kg": 4,
     "basis": "est"
@@ -425,7 +427,7 @@
      ]
     }
    ],
-   "material": "Sealed box: Ada controller board, contactor, fuses; wheel encoders, bumper switches, radio stop receiver",
+   "material": "Sealed box: Ada controller board, contactor, fuses; wheel encoders, bumper switches (on the bumper), radio stop receiver",
    "rating": "Runs the RainPocket Ada core (same code as this page); 10 ms control tick",
    "mass": {
     "kg": 4,
@@ -437,12 +439,60 @@
    },
    "notes": "No phone or app needed; stop button latched until Reset.",
    "dims_mm": [
-    1115,
-    992,
-    505
+    735,
+    865,
+    460
    ],
-   "volume_cm3": 7651.1,
-   "triangles": 528
+   "volume_cm3": 5023.1,
+   "triangles": 452
+  },
+  {
+   "id": "bumper",
+   "name": "Front bumper and brackets",
+   "color": "#f2c200",
+   "meshes": [
+    {
+     "file": "bumper_bar",
+     "explode": [
+      -450,
+      0,
+      -60
+     ],
+     "D": {
+      "bumper_piece": "\"bar\""
+     }
+    },
+    {
+     "file": "bumper_brackets",
+     "explode": [
+      -450,
+      0,
+      -60
+     ],
+     "D": {
+      "bumper_piece": "\"brackets\""
+     },
+     "color": "#3d4148"
+    }
+   ],
+   "material": "Steel bar 40 x 70 mm (yellow) with two contact switches; cross beam, side stays, braces, drop plates and gussets in 40 x 40 steel tube",
+   "rating": "Bar 550 mm ahead of the auger axis; stays at +/-590 mm, outside the shroud on both sides; ~10 mm switch travel stops the drive (sim: Obstacle)",
+   "mass": {
+    "kg": 6,
+    "basis": "est"
+   },
+   "cost": {
+    "eur": 55,
+    "basis": "est"
+   },
+   "notes": "v0.4: bolted to the chassis frame (no longer hung off the auger carriage); nothing enters the auger swept volume (clearance self-test).",
+   "dims_mm": [
+    810,
+    1300,
+    185
+   ],
+   "volume_cm3": 10000.5,
+   "triangles": 196
   }
  ]
 }

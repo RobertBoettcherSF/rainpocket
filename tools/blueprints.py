@@ -15,11 +15,11 @@ parts = json.load(open(os.path.join(root, "hardware", "parts.json")))
 D = parts["dims"]
 colors = {p["id"]: p["color"] for p in parts["parts"]}
 names = {p["id"]: p["name"] for p in parts["parts"]}
-ORDER = ["frame", "outrigger", "wheels", "drive_motors", "battery", "controller",
+ORDER = ["frame", "outrigger", "wheels", "drive_motors", "battery", "controller", "bumper",
          "belt", "auger_motor", "lift", "auger"]
 blob = subprocess.run(["git", "hash-object", scad], capture_output=True, text=True, cwd=root).stdout.strip()[:10]
 today = datetime.date.today().isoformat()
-version = "v0.3"
+version = "v0.4"
 
 def project(part, view):
     out = "/tmp/rp_%s_%s.svg" % (part, view)

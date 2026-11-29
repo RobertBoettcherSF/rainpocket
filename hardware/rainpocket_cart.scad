@@ -12,7 +12,7 @@
 // `view` makes a 2D projection for the blueprints (tools/blueprints.py).
 
 /* [Output] */
-part = "all";   // ["all", "frame", "auger", "belt", "auger_motor", "drive_motors", "wheels", "lift", "battery", "controller", "outrigger", "drip"]
+part = "all";   // ["all", "frame", "auger", "belt", "auger_motor", "drive_motors", "wheels", "lift", "battery", "controller", "bumper", "outrigger", "drip"]
 view = "3d";    // ["3d", "top", "side", "front"]
 side = 0;       // [-1, 0, 1] wheels / hub motors: 0 = both, -1 or 1 = one side (web viewer explode)
 
@@ -176,16 +176,44 @@ module lift_actuator() { // 48 V linear actuator, rod down (seesaw kept for manu
     }
 }
 
-module controller() { // sealed controller box, wheel encoders, front bumper, stop-radio antenna
+module controller() { // sealed controller box, wheel encoders, stop-radio antenna (bumper: see bumper())
     if (autonomy) {
         color([0.15, 0.2, 0.3]) translate([post_x + 60, -110, beam_z + beam/2]) cube([200, 220, 110]);
         color([0.9, 0.75, 0.1]) translate([post_x + 160, 0, beam_z + beam/2 + 110]) cylinder(d = 30, h = 25); // status light
         color(dark) translate([post_x + 230, 80, beam_z + beam/2 + 110]) cylinder(d = 8, h = 260);       // antenna
-        bump_y0 = -rail_gap/2 - 120; bump_y1 = auger_y + cone_top_d/2 + 20; // covers the frame and the auger shroud
-        color([0.1, 0.1, 0.1]) translate([-260, bump_y0, 120]) cube([40, bump_y1 - bump_y0, 60]);         // bumper bar (switches behind it)
-        color([0.1, 0.1, 0.1]) for (y = [-rail_gap/2 + 5, rail_gap/2 - 45]) translate([-225, y, beam_z - beam/2]) cube([230, 40, 30]); // arms from the frame front
-        color([0.1, 0.1, 0.1]) for (y = [-rail_gap/2 + 5, rail_gap/2 - 45]) translate([-245, y, 120]) cube([30, 40, beam_z - beam/2 - 90]); // drops to the bar
         color([0.2, 0.6, 0.3]) for (s = [-1, 1]) translate([axle_x, s*(track/2 - wheel_w/2 - 30), wheel_d/2]) rotate([90, 0, 0]) cylinder(d = 70, h = 20, center = true); // encoders
+    }
+}
+
+// v0.4 bumper, bolted to the CHASSIS: a cross beam on the frame (on the cross member behind the auger),
+// two side stays outside the shroud on both sides (symmetric), diagonal braces from the rail fronts,
+// drop plates and gussets down to the bar. Bar 550 mm ahead of the auger axis, switches behind it.
+// Nothing enters the auger swept volume (Ø200 cutter, shroud Ø cone_top_d): stays sit 50 mm outside the shroud.
+bump_ahead  = 550;                                   // bar ahead of the auger axis
+bump_x      = auger_x - bump_ahead;                  // bar front face (x from the frame front)
+bump_beam_x = auger_x + 200;                         // cross beam on the existing frame cross member
+stay_y      = abs(auger_y) + cone_top_d/2 + 50;      // side stays, both sides
+bumper_piece = "all";   // ["all", "bar", "brackets"] (the viewer colours bar and brackets separately)
+module bumper() {
+    if (autonomy) {
+        if (bumper_piece != "brackets") color([0.95, 0.76, 0.0]) translate([bump_x, -stay_y - 60, 110]) cube([40, 2*stay_y + 120, 70]);          // bar (yellow)
+        if (bumper_piece != "bar") color(dark) {
+            translate([bump_beam_x, -stay_y - 20, beam_z + beam/2]) cube([beam, 2*stay_y + 40, 40]);           // cross beam on top of the frame
+            for (s = [-1, 1]) {
+                translate([bump_x + 40, s*stay_y - 20, beam_z + beam/2]) cube([bump_beam_x - bump_x - 40 + beam, 40, 40]); // side stay
+                translate([bump_x + 40, s*stay_y - 20, 110]) cube([30, 40, beam_z + beam/2 + 40 - 110]);       // drop plate to the bar
+                hull() {                                                                                       // gusset stay / drop
+                    translate([bump_x + 70, s*stay_y - 4, beam_z + beam/2 - 1]) cube([1, 8, 1]);
+                    translate([bump_x + 70, s*stay_y - 4, beam_z + beam/2 - 110]) cube([1, 8, 1]);
+                    translate([bump_x + 180, s*stay_y - 4, beam_z + beam/2 - 1]) cube([1, 8, 1]);
+                }
+                hull() {                                                                                       // diagonal brace: rail front -> stay
+                    translate([0, s*rail_gap/2 - 15, beam_z + beam/2]) cube([30, 30, 30]);
+                    translate([bump_x + 160, s*stay_y - 15, beam_z + beam/2 + 5]) cube([30, 30, 30]);
+                }
+                translate([bump_beam_x - 10, s*stay_y - 35, beam_z + beam/2 - 10]) cube([beam + 20, 70, 10]);  // clamp plate
+            }
+        }
     }
 }
 
@@ -367,6 +395,7 @@ module assembly() {
     pick("outrigger") outrigger();
     pick("lift") lift_actuator();
     pick("controller") controller();
+    pick("bumper") bumper();
     if (view == "3d") pick("drip") drip_lateral();
 }
 
@@ -377,7 +406,8 @@ echo(str("RPDIM frame_len=", frame_len, " track=", track, " wheel_d=", wheel_d, 
          " inter_small_d=", inter_small_d, " motor_x=", motor_x, " motor_pulley_d=", motor_pulley_d,
          " stage1=", stage1_ratio, " stage2=", stage2_ratio, " ratio=", belt_ratio,
          " post_h=", post_h, " beam_z=", beam_z, " beam=", beam, " pulley_z=", pulley_z,
-         " lift_side=", lift_side, " cone_top_d=", cone_top_d, " pit_offset=", pit_offset));
+         " lift_side=", lift_side, " cone_top_d=", cone_top_d, " pit_offset=", pit_offset,
+         " bump_ahead=", bump_ahead, " stay_y=", stay_y));
 
 if (view == "top") projection() assembly();
 else if (view == "side") projection() rotate([-90, 0, 0]) assembly();          // looking along +Y: X right, Z up
