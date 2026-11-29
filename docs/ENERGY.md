@@ -45,14 +45,14 @@ The controller drives back to the swap point when the pack holds only the return
 
 | Drip lines | Pack | Pits (refused) | Hours | kWh | Wh/pit | Swaps | Pits/h |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| no | LFP 100 Ah | 3,969 (0) | 5.69 | 3.84 | 0.97 | 0 | 697 |
-| no | LFP 50 Ah | 3,969 (0) | 5.89 | 3.83 | 0.96 | 1 | 673 |
-| no | 4 × 12 V car | 3,969 (0) | 6.14 | 3.90 | 0.98 | 2 | 646 |
-| 1.0 m laterals | LFP 100 Ah | 2,790 (45) | 3.96 | 2.70 | 0.97 | 0 | 704 |
-| 1.0 m laterals | LFP 50 Ah | 2,790 (45) | 4.25 | 2.70 | 0.97 | 1 | 656 |
-| 1.0 m laterals | 4 × 12 V car | 2,790 (45) | 4.33 | 2.74 | 0.98 | 1 | 645 |
+| no | LFP 100 Ah | 3,969 (0) | 6.06 | 3.88 | 0.98 | 0 | 656 |
+| no | LFP 50 Ah | 3,969 (0) | 6.21 | 3.86 | 0.97 | 1 | 639 |
+| no | 4 × 12 V car | 3,969 (0) | 6.49 | 3.93 | 0.99 | 2 | 612 |
+| 1.0 m laterals | LFP 100 Ah | 2,790 (45) | 4.20 | 2.73 | 0.98 | 0 | 664 |
+| 1.0 m laterals | LFP 50 Ah | 2,790 (45) | 4.51 | 2.73 | 0.98 | 1 | 619 |
+| 1.0 m laterals | 4 × 12 V car | 2,790 (45) | 4.57 | 2.77 | 0.99 | 1 | 611 |
 
-Split (no drip, LFP 100): drilling 3.30, driving 0.18, lift/electronics 0.37 kWh. With drip lines there is one pit row per lateral, so fewer pits; refused pits are the ones too close to the header pipe.
+Split (no drip, LFP 100): drilling 3.30, driving 0.19, lift/electronics 0.39 kWh. (v0.3: includes the align and ready checks and a 95 kg machine.) With drip lines there is one pit row per lateral, so fewer pits; refused pits are the ones too close to the header pipe.
 
 ## What would change these numbers
 

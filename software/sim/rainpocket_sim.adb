@@ -22,7 +22,7 @@ procedure Rainpocket_Sim is
 begin
    Put_Line ("RainPocket host simulator -- STAND-IN soil/motor model, not measured data");
    Put ("[drill-only v0.1] Wh/pit: "); F (Per, 2); New_Line;
-   Put_Line ("[autonomy v0.2] half acre (2023 m2), crusted soil, pit spacing 0.7 m, charged packs at start");
+   Put_Line ("[autonomy v0.3] half acre (2023 m2), crusted soil, pit spacing 0.7 m, charged packs at start");
    Put_Line ("drip | pack | pits | refused | hours | kWh | Wh/pit | swaps | pits/h | drill/drive/aux kWh");
    for Drip in Boolean loop
       for P in Chemistry loop

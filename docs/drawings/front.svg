@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="420mm" height="297mm" viewBox="0 0 420 297" font-family="DejaVu Sans, Arial, sans-serif">
+<defs><marker id="a" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="3" markerHeight="3" orient="auto-start-reverse" markerUnits="strokeWidth"><path d="M0,1 L10,5 L0,9 z" fill="#111"/></marker></defs>
+<rect width="420" height="297" fill="#fff"/>
+<rect x="10" y="10" width="400" height="277" fill="none" stroke="#111" stroke-width="0.5"/>
+<g transform="translate(200.00 215.00) scale(0.166667)">
+<path d="M -200,-883 L -200,-886 L -20,-886 L -20,-255 L -155,-255 L -155,-250 L -500,-250 L -500,-210 L -155,-210 L -155,-205 L -15,-205 L -15,-70 L -150,-70 L -150,-40 L 150,-40 L 150,-70 L 15,-70 L 15,-205 L 155,-205 L 155,-210 L 500,-210 L 500,-250 L 155,-250 L 155,-255 L 20,-255 L 20,-886 L 200,-886 L 200,-883 L 320,-883 L 320,-917 L 200,-917 L 200,-914 L -200,-914 L -200,-917 L -320,-917 L -320,-883 z M 130,-250 L 130,-252 L 152,-252 L 152,-250 z M -152,-250 L -152,-252 L -130,-252 L -130,-250 z M -152,-208 L -152,-210 L -130,-210 L -130,-208 z M 130,-208 L 130,-210 L 152,-210 L 152,-208 z" fill="#2b2c31" fill-opacity="0.22" stroke="#1a1a1a" stroke-width="1.32" stroke-linejoin="round"><title>Frame, handlebar, rear stand</title></path>
+<path d="M 130,-255 L -375,-255 L -375,-205 L 130,-205 z" fill="#3a3b40" fill-opacity="0.22" stroke="#1a1a1a" stroke-width="1.32" stroke-linejoin="round"><title>Outrigger rail</title></path>
+<path d="M -452.5,-400 L -547.5,-400 L -547.5,-0 L -452.5,-0 z M 547.5,-0 L 547.5,-400 L 452.5,-400 L 452.5,-0 z" fill="#18181b" fill-opacity="0.22" stroke="#1a1a1a" stroke-width="1.32" stroke-linejoin="round"><title>Wheels (2)</title></path>
+<path d="M 552.5,-110 L 552.5,-290 L 447.5,-290 L 447.5,-110 z M -447.5,-290 L -552.5,-290 L -552.5,-110 L -447.5,-110 z" fill="#45464d" fill-opacity="0.22" stroke="#1a1a1a" stroke-width="1.32" stroke-linejoin="round"><title>Drive hub motors (2)</title></path>
+<path d="M 110,-315 L 180,-315 L 180,-323 L 165,-323 L 165,-533 L 60,-533 L 60,-563 L -60,-563 L -60,-533 L -165,-533 L -165,-323 L -180,-323 L -180,-315 L -110,-315 L -110,-255 L 110,-255 z" fill="#2f5a35" fill-opacity="0.22" stroke="#1a1a1a" stroke-width="1.32" stroke-linejoin="round"><title>Battery: 48 V LiFePO4 swap pack</title></path>
+<path d="M 110,-365 L 15,-365 L 15,-390 L -15,-390 L -15,-365 L -76,-365 L -76,-625 L -84,-625 L -84,-365 L -110,-365 L -110,-255 L 110,-255 z M 432.5,-165 L 432.5,-235 L 412.5,-235 L 412.5,-165 z M -560,-180 L -560,-120 L 250,-120 L 250,-180 L 125,-180 L 125,-235 L 85,-235 L 85,-180 L -85,-180 L -85,-235 L -125,-235 L -125,-180 L -412.5,-180 L -412.5,-235 L -432.5,-235 L -432.5,-180 z" fill="#26364f" fill-opacity="0.22" stroke="#1a1a1a" stroke-width="1.32" stroke-linejoin="round"><title>Controller and sensors</title></path>
+<path d="M -451.206,-255.17 L -450.387,-255.468 L -449.632,-255.904 L -448.964,-256.464 L -448.404,-257.132 L -447.968,-257.887 L -447.67,-258.706 L -447.519,-259.564 L -446.614,-270 L -445,-270 L -445,-276 L -446.093,-276 L -445.92,-278 L -427.5,-278 L -427.5,-280 L -362.5,-280 L -362.5,-270 L -337.5,-270 L -337.5,-280 L -267.5,-280 L -267.5,-285 L -263.5,-285 L -263.5,-295 L -267.5,-295 L -267.5,-300 L -337.5,-300 L -337.5,-410 L -310,-410 L -310,-415 L -203.5,-415 L -203.5,-425 L -310,-425 L -310,-430 L -337.5,-430 L -337.5,-440 L -362.5,-440 L -362.5,-430 L -390,-430 L -390,-425 L -433.17,-425 L -405.019,-749.564 L -405.019,-750.436 L -405.17,-751.294 L -405.468,-752.113 L -405.904,-752.868 L -406.464,-753.536 L -407.132,-754.096 L -407.887,-754.532 L -408.706,-754.83 L -409.564,-754.981 L -410.436,-754.981 L -411.294,-754.83 L -412.113,-754.532 L -412.868,-754.096 L -413.536,-753.536 L -414.096,-752.868 L -414.532,-752.113 L -414.83,-751.294 L -414.981,-750.436 L -443.208,-425 L -496.5,-425 L -496.5,-415 L -444.075,-415 L -453.876,-302 L -477.5,-302 L -477.5,-278 L -455.958,-278 L -456.131,-276 L -456.411,-276 L -456.5,-276.062 L -457.606,-276.578 L -458.784,-276.894 L -460,-277 L -461.216,-276.894 L -462.394,-276.578 L -463.5,-276.062 L -463.589,-276 L -487.5,-276 L -487.5,-270 L -467,-270 L -466.894,-268.784 L -466.578,-267.606 L -466.062,-266.5 L -465.362,-265.5 L -464.5,-264.638 L -463.5,-263.938 L -462.394,-263.422 L -461.216,-263.106 L -460,-263 L -458.784,-263.106 L -457.606,-263.422 L -457.206,-263.609 L -457.481,-260.436 L -457.481,-259.564 L -457.33,-258.706 L -457.032,-257.887 L -456.596,-257.132 L -456.036,-256.464 L -455.368,-255.904 L -454.613,-255.468 L -453.794,-255.17 L -452.936,-255.019 L -452.064,-255.019 z M -427.5,-300 L -427.5,-302 L -443.838,-302 L -434.037,-415 L -390,-415 L -390,-410 L -362.5,-410 L -362.5,-300 z" fill="#9fa3a8" fill-opacity="0.22" stroke="#1a1a1a" stroke-width="1.32" stroke-linejoin="round"><title>Two-stage belt drive</title></path>
+<path d="M -280,-310 L -290,-310 L -290,-470 L -410,-470 L -410,-310 L -300,-310 L -300,-255 L -280,-255 z M -315,-300 L -385,-300 L -385,-280 L -315,-280 z" fill="#1d1e22" fill-opacity="0.22" stroke="#1a1a1a" stroke-width="1.32" stroke-linejoin="round"><title>Auger motor (48 V BLDC)</title></path>
+<path d="M -100,-975 L -140,-975 L -140,-915 L -190,-915 L -190,-585 L -176,-585 L -176,-477 L -372.5,-477 L -372.5,-445 L -327.5,-445 L -327.5,-465 L -150,-465 L -150,-477 L -154,-477 L -154,-585 L -140,-585 L -140,-255 L -100,-255 z" fill="#e0b21b" fill-opacity="0.22" stroke="#1a1a1a" stroke-width="1.32" stroke-linejoin="round"><title>Lift actuator</title></path>
+<path d="M -160,-200 L -335,-200 L -335,-260 L -325,-260 L -325,-290 L -335,-290 L -335,-330 L -315,-330 L -315,-420 L -200,-420 L -200,-445 L -335,-445 L -335,-480 L -365,-480 L -365,-445 L -500,-445 L -500,-420 L -385,-420 L -385,-330 L -365,-330 L -365,-290 L -375,-290 L -375,-260 L -365,-260 L -365,-200 L -540,-200 L -510,-0 L -190,-0 z" fill="#f07a1a" fill-opacity="0.22" stroke="#1a1a1a" stroke-width="1.32" stroke-linejoin="round"><title>Auger, shaft and soil shroud</title></path>
+</g>
+<text x="106.67" y="46.50" font-size="4" text-anchor="start" font-weight="bold" fill="#111">FRONT VIEW (from the operator end)   (scale 1:6)</text>
+<line x1="116.67" y1="216.00" x2="116.67" y2="226.50" stroke="#111" stroke-width="0.13"/>
+<line x1="283.33" y1="216.00" x2="283.33" y2="226.50" stroke="#111" stroke-width="0.13"/>
+<line x1="116.67" y1="225.00" x2="283.33" y2="225.00" stroke="#111" stroke-width="0.18" marker-start="url(#a)" marker-end="url(#a)"/>
+<text x="200.00" y="223.80" font-size="3" text-anchor="middle" font-weight="normal" fill="#111">track 1000</text>
+<line x1="106.67" y1="216.00" x2="106.67" y2="234.00" stroke="#111" stroke-width="0.13"/>
+<line x1="292.08" y1="216.00" x2="292.08" y2="234.00" stroke="#111" stroke-width="0.13"/>
+<line x1="106.67" y1="232.50" x2="292.08" y2="232.50" stroke="#111" stroke-width="0.18" marker-start="url(#a)" marker-end="url(#a)"/>
+<text x="199.38" y="231.30" font-size="3" text-anchor="middle" font-weight="normal" fill="#111">overall width 1112</text>
+<line x1="125.00" y1="216.00" x2="125.00" y2="220.67" stroke="#111" stroke-width="0.13"/>
+<line x1="158.33" y1="216.00" x2="158.33" y2="220.67" stroke="#111" stroke-width="0.13"/>
+<line x1="125.00" y1="219.17" x2="158.33" y2="219.17" stroke="#111" stroke-width="0.18" marker-start="url(#a)" marker-end="url(#a)"/>
+<text x="141.67" y="217.97" font-size="3" text-anchor="middle" font-weight="normal" fill="#111">Ø auger 200 (ref: 20 cm pit)</text>
+<line x1="105.67" y1="215.00" x2="95.17" y2="215.00" stroke="#111" stroke-width="0.13"/>
+<line x1="105.67" y1="52.50" x2="95.17" y2="52.50" stroke="#111" stroke-width="0.13"/>
+<line x1="96.67" y1="215.00" x2="96.67" y2="52.50" stroke="#111" stroke-width="0.18" marker-start="url(#a)" marker-end="url(#a)"/>
+<text x="95.47" y="133.75" font-size="3" text-anchor="middle" font-weight="normal" fill="#111" transform="rotate(-90 95.4667 133.75)">overall height 975</text>
+<line x1="200.00" y1="221.00" x2="200.00" y2="48.50" stroke="#c0392b" stroke-width="0.15" stroke-dasharray="8 1.5 1.5 1.5"/>
+<text x="201.00" y="224.00" font-size="2.6" text-anchor="start" font-weight="normal" fill="#c0392b">lateral ℄</text>
+<line x1="141.67" y1="221.00" x2="141.67" y2="48.50" stroke="#c0392b" stroke-width="0.15" stroke-dasharray="8 1.5 1.5 1.5"/>
+<text x="142.67" y="224.00" font-size="2.6" text-anchor="start" font-weight="normal" fill="#c0392b">auger ℄</text>
+<text x="15.00" y="254.00" font-size="3.2" text-anchor="start" font-weight="bold" fill="#111">Parts</text>
+<rect x="15" y="256.4" width="5" height="3.2" fill="#2b2c31" fill-opacity="0.5" stroke="#111" stroke-width="0.15"/>
+<text x="22.00" y="259.00" font-size="2.8" text-anchor="start" font-weight="normal" fill="#111">Frame, handlebar, rear stand</text>
+<rect x="15" y="261" width="5" height="3.2" fill="#3a3b40" fill-opacity="0.5" stroke="#111" stroke-width="0.15"/>
+<text x="22.00" y="263.60" font-size="2.8" text-anchor="start" font-weight="normal" fill="#111">Outrigger rail</text>
+<rect x="15" y="265.6" width="5" height="3.2" fill="#18181b" fill-opacity="0.5" stroke="#111" stroke-width="0.15"/>
+<text x="22.00" y="268.20" font-size="2.8" text-anchor="start" font-weight="normal" fill="#111">Wheels (2)</text>
+<rect x="15" y="270.2" width="5" height="3.2" fill="#45464d" fill-opacity="0.5" stroke="#111" stroke-width="0.15"/>
+<text x="22.00" y="272.80" font-size="2.8" text-anchor="start" font-weight="normal" fill="#111">Drive hub motors (2)</text>
+<rect x="15" y="274.8" width="5" height="3.2" fill="#2f5a35" fill-opacity="0.5" stroke="#111" stroke-width="0.15"/>
+<text x="22.00" y="277.40" font-size="2.8" text-anchor="start" font-weight="normal" fill="#111">Battery: 48 V LiFePO4 swap pack</text>
+<rect x="127" y="256.4" width="5" height="3.2" fill="#26364f" fill-opacity="0.5" stroke="#111" stroke-width="0.15"/>
+<text x="134.00" y="259.00" font-size="2.8" text-anchor="start" font-weight="normal" fill="#111">Controller and sensors</text>
+<rect x="127" y="261" width="5" height="3.2" fill="#9fa3a8" fill-opacity="0.5" stroke="#111" stroke-width="0.15"/>
+<text x="134.00" y="263.60" font-size="2.8" text-anchor="start" font-weight="normal" fill="#111">Two-stage belt drive</text>
+<rect x="127" y="265.6" width="5" height="3.2" fill="#1d1e22" fill-opacity="0.5" stroke="#111" stroke-width="0.15"/>
+<text x="134.00" y="268.20" font-size="2.8" text-anchor="start" font-weight="normal" fill="#111">Auger motor (48 V BLDC)</text>
+<rect x="127" y="270.2" width="5" height="3.2" fill="#e0b21b" fill-opacity="0.5" stroke="#111" stroke-width="0.15"/>
+<text x="134.00" y="272.80" font-size="2.8" text-anchor="start" font-weight="normal" fill="#111">Lift actuator</text>
+<rect x="127" y="274.8" width="5" height="3.2" fill="#f07a1a" fill-opacity="0.5" stroke="#111" stroke-width="0.15"/>
+<text x="134.00" y="277.40" font-size="2.8" text-anchor="start" font-weight="normal" fill="#111">Auger, shaft and soil shroud</text>
+<g font-size="3">
+<rect x="240" y="242" width="170" height="45" fill="#fff" stroke="#111" stroke-width="0.4"/>
+<line x1="240" y1="253" x2="410" y2="253" stroke="#111" stroke-width="0.2"/>
+<line x1="240" y1="262" x2="410" y2="262" stroke="#111" stroke-width="0.2"/>
+<line x1="240" y1="271" x2="410" y2="271" stroke="#111" stroke-width="0.2"/>
+<line x1="240" y1="280" x2="410" y2="280" stroke="#111" stroke-width="0.2"/>
+<text x="243" y="250" font-size="5" font-weight="bold">RainPocket cart — Front view</text>
+<text x="243" y="259" font-size="3" font-weight="normal">Solar-electric self-driving zaï pit drill · v0.3 · sheet 3 of 4 · units mm</text>
+<text x="243" y="268" font-size="2.6" font-weight="bold">ALL DIMENSIONS ARE ESTIMATES (model from photos of the reference design) — not for manufacture</text>
+<text x="243" y="277" font-size="2.6" font-weight="normal">Generated from hardware/rainpocket_cart.scad (blob f9d10c7e49) by tools/blueprints.py, 2026-11-29</text>
+<text x="243" y="285" font-size="2.6" font-weight="normal">© Robert Boettcher · Licence CERN-OHL-P-2.0 · github.com/RobertBoettcherSF/rainpocket</text>
+</g>
+</svg>

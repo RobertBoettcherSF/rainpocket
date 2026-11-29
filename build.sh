@@ -51,6 +51,6 @@ if command -v node >/dev/null; then
     const bad = WebAssembly.Module.imports(m).filter((i) => i.name !== "__gnat_put_exception");
     if (bad.length) { console.error("unexpected wasm imports:", bad.map((i) => i.name).join(" ")); process.exit(1); }' software/obj/wasm/rainpocket.wasm
 fi
-python3 tools/embed.py software/obj/wasm/rainpocket.wasm web/template.html docs/index.html "$STAMP"
+python3 tools/embed.py software/obj/wasm/rainpocket.wasm web/template.html docs/index.html "$STAMP" hardware/parts.json
 printf '%s\n' "$STAMP" > docs/version.txt
 echo "Built docs/index.html: $STAMP ($(wc -c < software/obj/wasm/rainpocket.wasm) bytes of WebAssembly)"

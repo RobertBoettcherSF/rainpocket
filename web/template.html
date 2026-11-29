@@ -9,8 +9,8 @@
   html,body { margin:0; height:100%; background:var(--bg); color:var(--ink); font:14px/1.35 system-ui, sans-serif; overflow:hidden; }
   #view { position:fixed; inset:0; }
   .panel { position:fixed; background:var(--panel); border-radius:10px; box-shadow:0 2px 10px rgba(0,0,0,.18); padding:10px 12px; }
-  #hud { top:10px; left:10px; width:300px; max-height:calc(100% - 40px); overflow:auto; }
-  #ctl { top:10px; right:10px; width:290px; max-height:calc(100% - 40px); overflow:auto; }
+  #hud { top:64px; left:10px; width:300px; max-height:calc(100% - 94px); overflow:auto; }
+  #ctl { top:64px; right:10px; width:290px; max-height:calc(100% - 94px); overflow:auto; }
   h1 { font-size:17px; margin:0 0 2px; } h1 small { font-weight:400; font-size:11px; opacity:.7; }
   .sub { font-size:11px; opacity:.75; margin-bottom:6px; }
   table { width:100%; border-collapse:collapse; font-variant-numeric:tabular-nums; }
@@ -31,12 +31,83 @@
   #err { position:fixed; bottom:24px; left:10px; right:10px; background:var(--bad); color:#fff; padding:6px 10px; border-radius:6px; display:none; white-space:pre-wrap; font-size:12px; }
   .note { font-size:11px; opacity:.75; margin-top:6px; }
   .warn { color:var(--warn); } .bad { color:var(--bad); }
+  #tabs { position:fixed; top:10px; left:50%; transform:translateX(-50%); display:flex; gap:4px; z-index:5; background:var(--panel); padding:5px; border-radius:10px; box-shadow:0 2px 10px rgba(0,0,0,.18); }
+  #tabs button { flex:0 0 auto; font-weight:600; }
+  .toggle { display:flex; align-items:center; gap:8px; margin:8px 0 4px; padding:8px 10px; border-radius:8px; border:2px solid #1f6fb2; background:#e6f1fb; font-size:13px; font-weight:700; cursor:pointer; }
+  .toggle input { width:20px; height:20px; accent-color:#1f6fb2; }
+  .toggle.on { background:#1f6fb2; color:#fff; }
+  #minfo { top:64px; right:10px; width:330px; max-height:calc(100% - 90px); overflow:auto; display:none; }
+  #mbar { bottom:28px; left:50%; transform:translateX(-50%); display:none; gap:6px; }
+  #mbar button { min-width:120px; }
+  #mlist { display:flex; flex-wrap:wrap; gap:4px; margin:6px 0; }
+  #mlist button { flex:0 0 auto; min-width:0; padding:3px 7px; font-size:12px; }
+  #mlist button.sel { background:#1f6fb2; color:#fff; border-color:#1f6fb2; }
+  .badge { display:inline-block; font-size:10px; font-weight:700; padding:0 5px; border-radius:8px; margin-left:4px; vertical-align:1px; color:#fff; }
+  .b-ref { background:#2f7d32; } .b-model { background:#1f6fb2; } .b-calc { background:#6a4fb3; } .b-est { background:#c77700; }
+  #minfo td { vertical-align:top; padding:2px 0; } #minfo td:first-child { width:88px; opacity:.75; }
+  #minfo h3 { margin:4px 0; font-size:16px; }
+  #bp { position:fixed; inset:60px 20px 30px 20px; background:#fff; border-radius:10px; box-shadow:0 2px 16px rgba(0,0,0,.25); display:none; flex-direction:column; padding:10px; z-index:4; }
+  #bp .row { flex:0 0 auto; align-items:center; }
+  #bp .row button { flex:0 0 auto; }
+  #bp a { margin-left:8px; font-size:13px; }
+  #bpimg { flex:1 1 auto; min-height:0; width:100%; object-fit:contain; background:#fff; }
+  #act { left:50%; bottom:28px; transform:translateX(-50%); width:min(860px, calc(100% - 40px)); display:none; }
+  #steps { display:flex; gap:3px; margin:4px 0 6px; }
+  #steps div { flex:1; text-align:center; font-size:11px; padding:5px 2px; border-radius:6px; background:#eadfca; }
+  #steps div.cur { background:var(--accent); color:#fff; font-weight:700; }
+  #steps div.done { background:#d7c7a8; }
+  #acap { font-size:15px; font-weight:600; min-height:40px; }
+  #avals { display:grid; grid-template-columns:repeat(6, 1fr); gap:4px; margin:6px 0; font-variant-numeric:tabular-nums; }
+  #avals div { background:#f6efe1; border-radius:6px; padding:4px 6px; font-size:11px; } #avals b { display:block; font-size:15px; }
   @media (max-width: 760px) { #hud { width:46%; font-size:12px; } #ctl { width:46%; font-size:12px; } }
 </style>
 <script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js" } }</script>
 </head>
 <body>
 <div id="view"></div>
+<div id="tabs">
+  <button id="tab_sim" class="on" data-t="tabsim">Field simulation</button>
+  <button id="tab_machine" data-t="tabmachine">Machine</button>
+  <button id="tab_blue" data-t="tabblue">Blueprints</button>
+  <button id="tab_actions" data-t="tabactions">Actions</button>
+</div>
+<div id="minfo" class="panel">
+  <div class="sub" data-t="mhelp">Click a part (or a name below) for its data. Drag to turn, scroll to zoom.</div>
+  <div id="mlist"></div>
+  <div id="mdata"></div>
+  <div class="note" id="mtotal"></div>
+  <div class="note"><span class="badge b-ref">ref</span> <span data-t="bref">published figure of the reference design</span> · <span class="badge b-model">model</span> <span data-t="bmodel">from the OpenSCAD model (itself estimated)</span> · <span class="badge b-calc">calc</span> <span data-t="bcalc">computed from the model</span> · <span class="badge b-est">est</span> <span data-t="best">estimate</span></div>
+  <div class="note" data-t="msource">Data: hardware/parts.json, generated from hardware/rainpocket_cart.scad and hardware/parts_src.json.</div>
+</div>
+<div id="mbar" class="panel row">
+  <button id="explode" data-t="explode">Explode</button>
+  <button id="mbatt" data-t="mbattcar">Battery: show 4 car batteries</button>
+  <button id="mreset" data-t="mreset">Reset view</button>
+</div>
+<div id="bp">
+  <div class="row">
+    <button id="bp_side" data-sheet="side" data-t="bpside">Side</button>
+    <button id="bp_top" data-sheet="top" data-t="bptop">Top</button>
+    <button id="bp_front" data-sheet="front" data-t="bpfront">Front</button>
+    <button id="bp_detail" data-sheet="detail" data-t="bpdetail">Auger / drivetrain detail</button>
+    <a id="bp_svg" href="drawings/side.svg" download data-t="bpsvg">Download this sheet (SVG)</a>
+    <a id="bp_pdf" href="drawings/rainpocket-drawings.pdf" download data-t="bppdf">Download all 4 sheets (PDF)</a>
+  </div>
+  <img id="bpimg" alt="RainPocket drawing" src="drawings/side.svg">
+  <div class="note" data-t="bpnote">Generated from hardware/rainpocket_cart.scad by tools/blueprints.py. All dimensions are estimates. CERN-OHL-P-2.0.</div>
+</div>
+<div id="act" class="panel">
+  <div class="row" style="margin:0">
+    <b style="flex:1" data-t="acttitle">One pit, step by step (Ada state machine)</b>
+    <button id="a_play" style="flex:0 0 auto" data-t="play">Play</button>
+    <button id="a_step" style="flex:0 0 auto" data-t="astep">Step ▶|</button>
+    <button id="a_restart" style="flex:0 0 auto" data-t="restart">Restart</button>
+    <select id="a_speed" style="width:auto"><option value="0.25">0.25×</option><option value="0.5" selected>0.5×</option><option value="1">1×</option></select>
+  </div>
+  <div id="steps"></div>
+  <div id="acap"></div>
+  <div id="avals"></div>
+</div>
 <div id="banner"></div>
 <div id="hud" class="panel">
   <h1>RainPocket <small data-t="live">live simulation</small></h1>
@@ -77,6 +148,7 @@
     <button id="play" data-t="play">Play</button>
     <button id="restart" data-t="restart">Restart</button>
   </div>
+  <label class="toggle on" id="driplabel"><input type="checkbox" id="drip" checked> <span>💧 <span data-t="drip">Drip irrigation lines (machine straddles a lateral)</span></span></label>
   <label><span data-t="simspeed">Simulation speed</span>: <b id="speedv"></b></label>
   <input type="range" id="speed" min="0" max="7" step="1" value="2">
   <div class="row">
@@ -92,7 +164,6 @@
   <input type="range" id="spacing" min="500" max="1000" step="50" value="700">
   <label data-t="pack">Battery</label>
   <select id="pack"></select>
-  <label><input type="checkbox" id="drip"> <span data-t="drip">Drip irrigation lines (machine straddles a lateral)</span></label>
   <label data-t="lateral">Lateral spacing (= track width)</label>
   <select id="lateral"></select>
   <div class="row">
@@ -107,6 +178,7 @@
 <div id="err"></div>
 <div id="stamp">__STAMP__</div>
 <script>const WASM_B64 = "__WASM_BASE64__"; const STAMP = "__STAMP__";</script>
+<script id="partsjson" type="application/json">__PARTS_JSON__</script>
 <script type="module">
 import * as THREE from "three";
 import { OrbitControls } from "./vendor/OrbitControls.js";
@@ -132,7 +204,7 @@ const T = {
     lateral:"Lateral spacing (= track width)", cam:"Camera: follow", camO:"Camera: overview", soundon:"Sound on", soundoff:"Sound off",
     debug:"Debug report (F9)", help:"Changing a setting restarts the field. STOP latches until Reset; Obstacle holds the bumper while pressed.",
     limp:"limp mode", newver:"A newer version is available — reload",
-    phases:["Waiting","Driving","Slow approach","Stopped on pit","Lowering auger","Drilling","Lifting auger","Turning to next row","Low battery: returning","Swapping pack","Back to work","STOP pressed","Obstacle — bumper","Fault","Field done"],
+    phases:["Waiting","Driving","Slow approach","Stopped on pit","Lowering auger","Drilling","Lifting auger","Turning to next row","Low battery: returning","Swapping pack","Back to work","STOP pressed","Obstacle — bumper","Fault","Field done","Aligning auger","Ready check"],
     areas:["Demo plot 0.03 ha","Half acre 0.2 ha (typical farmer)","0.5 ha","1 ha"], soils:["Sandy","Crusted (Sahel)","Hard laterite"],
     packs:["LiFePO4 48 V 100 Ah (5.1 kWh)","LiFePO4 48 V 50 Ah (2.6 kWh)","4 × 12 V car batteries 60 Ah (50 % DoD)"] },
   de: { live:"Live-Simulation", tagline:"Selbstfahrender solar-elektrischer Zaï-Pflanzlochbohrer. Der Ada-Kern (WebAssembly) liefert jede Zahl.",
@@ -146,7 +218,7 @@ const T = {
     lateral:"Schlauchabstand (= Spurweite)", cam:"Kamera: folgen", camO:"Kamera: Übersicht", soundon:"Ton an", soundoff:"Ton aus",
     debug:"Debug-Bericht (F9)", help:"Eine Einstellung ändern startet das Feld neu. STOPP bleibt bis Quittieren; Hindernis hält den Stoßfänger gedrückt.",
     limp:"Notbetrieb", newver:"Neue Version verfügbar — neu laden",
-    phases:["Wartet","Fährt","Langsame Annäherung","Steht am Loch","Bohrer senken","Bohrt","Bohrer heben","Wendet zur nächsten Reihe","Akku leer: fährt zurück","Akkuwechsel","Zurück zur Arbeit","STOPP gedrückt","Hindernis — Stoßfänger","Fehler","Feld fertig"],
+    phases:["Wartet","Fährt","Langsame Annäherung","Steht am Loch","Bohrer senken","Bohrt","Bohrer heben","Wendet zur nächsten Reihe","Akku leer: fährt zurück","Akkuwechsel","Zurück zur Arbeit","STOPP gedrückt","Hindernis — Stoßfänger","Fehler","Feld fertig","Bohrer ausrichten","Bereitschaftsprüfung"],
     areas:["Demo 0,03 ha","Halber Acre 0,2 ha (typischer Hof)","0,5 ha","1 ha"], soils:["Sandig","Verkrustet (Sahel)","Harter Laterit"],
     packs:["LiFePO4 48 V 100 Ah (5,1 kWh)","LiFePO4 48 V 50 Ah (2,6 kWh)","4 × 12-V-Autobatterien 60 Ah (50 % Entladetiefe)"] },
   es: { live:"simulación en vivo", tagline:"Perforadora autónoma solar-eléctrica de hoyos zaï. El núcleo Ada (WebAssembly) calcula cada cifra.",
@@ -160,7 +232,7 @@ const T = {
     lateral:"Separación de laterales (= vía)", cam:"Cámara: seguir", camO:"Cámara: vista general", soundon:"Sonido sí", soundoff:"Sonido no",
     debug:"Informe de depuración (F9)", help:"Cambiar un ajuste reinicia el campo. PARAR queda activo hasta Rearmar; Obstáculo mantiene el parachoques pulsado.",
     limp:"modo reducido", newver:"Hay una versión nueva — recargar",
-    phases:["Esperando","Avanzando","Aproximación lenta","Parada en el hoyo","Bajando barrena","Perforando","Subiendo barrena","Girando a la fila siguiente","Batería baja: volviendo","Cambio de batería","Volviendo al trabajo","PARADA pulsada","Obstáculo — parachoques","Fallo","Campo terminado"],
+    phases:["Esperando","Avanzando","Aproximación lenta","Parada en el hoyo","Bajando barrena","Perforando","Subiendo barrena","Girando a la fila siguiente","Batería baja: volviendo","Cambio de batería","Volviendo al trabajo","PARADA pulsada","Obstáculo — parachoques","Fallo","Campo terminado","Alineando barrena","Comprobación lista"],
     areas:["Parcela demo 0,03 ha","Medio acre 0,2 ha (agricultor típico)","0,5 ha","1 ha"], soils:["Arenoso","Encostrado (Sahel)","Laterita dura"],
     packs:["LiFePO4 48 V 100 Ah (5,1 kWh)","LiFePO4 48 V 50 Ah (2,6 kWh)","4 baterías de coche 12 V 60 Ah (50 % DoD)"] },
   fr: { live:"simulation en direct", tagline:"Foreuse autonome solaire-électrique de poquets zaï. Le cœur Ada (WebAssembly) calcule chaque valeur.",
@@ -174,10 +246,93 @@ const T = {
     lateral:"Écart des rampes (= voie)", cam:"Caméra : suivre", camO:"Caméra : vue d’ensemble", soundon:"Son activé", soundoff:"Son coupé",
     debug:"Rapport de débogage (F9)", help:"Changer un réglage relance le champ. ARRÊT reste actif jusqu’à Réarmer ; Obstacle maintient le pare-chocs.",
     limp:"mode dégradé", newver:"Nouvelle version disponible — recharger",
-    phases:["En attente","Roule","Approche lente","Arrêtée au poquet","Descente tarière","Forage","Remontée tarière","Demi-tour vers la rangée suivante","Batterie faible : retour","Échange de batterie","Retour au travail","ARRÊT pressé","Obstacle — pare-chocs","Défaut","Champ terminé"],
+    phases:["En attente","Roule","Approche lente","Arrêtée au poquet","Descente tarière","Forage","Remontée tarière","Demi-tour vers la rangée suivante","Batterie faible : retour","Échange de batterie","Retour au travail","ARRÊT pressé","Obstacle — pare-chocs","Défaut","Champ terminé","Alignement tarière","Contrôle avant départ"],
     areas:["Parcelle démo 0,03 ha","Demi-acre 0,2 ha (exploitation type)","0,5 ha","1 ha"], soils:["Sableux","Encroûté (Sahel)","Latérite dure"],
     packs:["LiFePO4 48 V 100 Ah (5,1 kWh)","LiFePO4 48 V 50 Ah (2,6 kWh)","4 batteries auto 12 V 60 Ah (50 % DoD)"] },
 };
+const EXTRA = {
+  en: { tabsim:"Field simulation", tabmachine:"Machine", tabblue:"Blueprints", tabactions:"Actions",
+    mhelp:"Click a part (or a name below) for its data. Drag to turn, scroll to zoom.", explode:"Explode", assemble:"Assemble",
+    mbattcar:"Battery: show 4 car batteries", mbattlfp:"Battery: show LiFePO4 pack", mreset:"Reset view",
+    bref:"published figure of the reference design", bmodel:"from the OpenSCAD model (itself estimated)", bcalc:"computed from the model", best:"estimate",
+    msource:"Data: hardware/parts.json, generated from hardware/rainpocket_cart.scad and hardware/parts_src.json.",
+    dims:"Dimensions", massl:"Mass", rating:"Rating", material:"Material", cost:"Est. cost", notes:"Notes", reference:"Reference",
+    totals:"Machine total", loading:"Loading 3D parts…",
+    bpside:"Side", bptop:"Top", bpfront:"Front", bpdetail:"Auger / drivetrain detail", bpsvg:"Download this sheet (SVG)", bppdf:"Download all 4 sheets (PDF)",
+    bpnote:"Generated from hardware/rainpocket_cart.scad by tools/blueprints.py. All dimensions are estimates. CERN-OHL-P-2.0.",
+    acttitle:"One pit, step by step (Ada state machine)", astep:"Step ▶|",
+    steps:["Drive","Slow approach","Stop","Align auger","Drill down","Retract","Ready to drive"],
+    caps:["Hub motors drive along the row at 0.6 m/s; wheel encoders count the distance to the next pit.",
+      "Within 10 cm of the pit the controller slows to 0.15 m/s so it stops exactly on the grid.",
+      "Wheels stopped; the machine settles for 0.2 s before anything moves.",
+      "The encoders leave a small position error; the auger carriage jogs it out before lowering.",
+      "The lift actuator lowers the auger; the motor spins up and feeds down to the depth cap. A stone makes it reverse and retry.",
+      "Auger stops and the actuator lifts it 15 cm clear of the ground.",
+      "Interlock check: auger up, rpm 0, lift sensor confirms — then the wheels may move."],
+    vstep:"Step time", vtime:"Sim time", valign:"Align error", vcur:"Pack current", vdepth:"Depth / lift", supervisor:"Supervisor (stop button)",
+    safety:"Safety layer active: " },
+  de: { tabsim:"Feldsimulation", tabmachine:"Maschine", tabblue:"Baupläne", tabactions:"Ablauf",
+    mhelp:"Ein Teil (oder einen Namen unten) anklicken für seine Daten. Ziehen dreht, Mausrad zoomt.", explode:"Explosionsansicht", assemble:"Zusammenbauen",
+    mbattcar:"Akku: 4 Autobatterien zeigen", mbattlfp:"Akku: LiFePO4-Pack zeigen", mreset:"Ansicht zurücksetzen",
+    bref:"veröffentlichter Wert der Referenzmaschine", bmodel:"aus dem OpenSCAD-Modell (selbst geschätzt)", bcalc:"aus dem Modell berechnet", best:"Schätzung",
+    msource:"Daten: hardware/parts.json, erzeugt aus hardware/rainpocket_cart.scad und hardware/parts_src.json.",
+    dims:"Abmessungen", massl:"Masse", rating:"Nennwerte", material:"Material", cost:"Kosten (geschätzt)", notes:"Hinweise", reference:"Referenz",
+    totals:"Maschine gesamt", loading:"3D-Teile werden geladen…",
+    bpside:"Seite", bptop:"Draufsicht", bpfront:"Vorne", bpdetail:"Detail Bohrer / Antrieb", bpsvg:"Dieses Blatt laden (SVG)", bppdf:"Alle 4 Blätter laden (PDF)",
+    bpnote:"Erzeugt aus hardware/rainpocket_cart.scad mit tools/blueprints.py. Alle Maße sind Schätzungen. CERN-OHL-P-2.0.",
+    acttitle:"Ein Loch, Schritt für Schritt (Ada-Zustandsautomat)", astep:"Schritt ▶|",
+    steps:["Fahren","Langsam annähern","Halten","Bohrer ausrichten","Bohren","Zurückziehen","Fahrbereit"],
+    caps:["Die Nabenmotoren fahren mit 0,6 m/s die Reihe entlang; Radgeber zählen den Weg zum nächsten Loch.",
+      "10 cm vor dem Loch bremst die Steuerung auf 0,15 m/s, damit sie genau auf dem Raster hält.",
+      "Räder stehen; die Maschine beruhigt sich 0,2 s, bevor sich etwas bewegt.",
+      "Die Radgeber lassen einen kleinen Lagefehler; der Bohrerschlitten gleicht ihn vor dem Senken aus.",
+      "Der Hubantrieb senkt den Bohrer; der Motor läuft an und bohrt bis zur Solltiefe. Ein Stein lässt ihn zurückdrehen und neu ansetzen.",
+      "Bohrer hält an, der Hubantrieb hebt ihn 15 cm über den Boden.",
+      "Verriegelungsprüfung: Bohrer oben, Drehzahl 0, Hubsensor bestätigt — erst dann dürfen die Räder fahren."],
+    vstep:"Schrittzeit", vtime:"Simulierte Zeit", valign:"Ausrichtfehler", vcur:"Akkustrom", vdepth:"Tiefe / Hub", supervisor:"Aufsicht (Stopp-Taste)",
+    safety:"Sicherheitsebene aktiv: " },
+  es: { tabsim:"Simulación de campo", tabmachine:"Máquina", tabblue:"Planos", tabactions:"Acciones",
+    mhelp:"Haz clic en una pieza (o un nombre abajo) para ver sus datos. Arrastra para girar, rueda para acercar.", explode:"Despiece", assemble:"Montar",
+    mbattcar:"Batería: ver 4 baterías de coche", mbattlfp:"Batería: ver pack LiFePO4", mreset:"Restablecer vista",
+    bref:"cifra publicada del diseño de referencia", bmodel:"del modelo OpenSCAD (también estimado)", bcalc:"calculado del modelo", best:"estimación",
+    msource:"Datos: hardware/parts.json, generado a partir de hardware/rainpocket_cart.scad y hardware/parts_src.json.",
+    dims:"Dimensiones", massl:"Masa", rating:"Características", material:"Material", cost:"Coste est.", notes:"Notas", reference:"Referencia",
+    totals:"Total de la máquina", loading:"Cargando piezas 3D…",
+    bpside:"Lateral", bptop:"Planta", bpfront:"Frontal", bpdetail:"Detalle barrena / transmisión", bpsvg:"Descargar esta hoja (SVG)", bppdf:"Descargar las 4 hojas (PDF)",
+    bpnote:"Generado a partir de hardware/rainpocket_cart.scad con tools/blueprints.py. Todas las medidas son estimaciones. CERN-OHL-P-2.0.",
+    acttitle:"Un hoyo, paso a paso (máquina de estados Ada)", astep:"Paso ▶|",
+    steps:["Avanzar","Aproximación lenta","Parar","Alinear barrena","Perforar","Retraer","Listo para avanzar"],
+    caps:["Los motores de cubo avanzan por la fila a 0,6 m/s; los encoders cuentan la distancia al siguiente hoyo.",
+      "A 10 cm del hoyo el controlador baja a 0,15 m/s para parar justo en la cuadrícula.",
+      "Ruedas paradas; la máquina se asienta 0,2 s antes de mover nada.",
+      "Los encoders dejan un pequeño error de posición; el carro de la barrena lo corrige antes de bajar.",
+      "El actuador baja la barrena; el motor arranca y perfora hasta la profundidad fijada. Una piedra provoca marcha atrás y reintento.",
+      "La barrena se detiene y el actuador la sube 15 cm sobre el suelo.",
+      "Comprobación de enclavamiento: barrena arriba, 0 rpm, sensor de elevación confirma; entonces pueden moverse las ruedas."],
+    vstep:"Tiempo del paso", vtime:"Tiempo simulado", valign:"Error de alineación", vcur:"Corriente", vdepth:"Profundidad / elevación", supervisor:"Supervisor (botón de parada)",
+    safety:"Capa de seguridad activa: " },
+  fr: { tabsim:"Simulation au champ", tabmachine:"Machine", tabblue:"Plans", tabactions:"Étapes",
+    mhelp:"Cliquez sur une pièce (ou un nom ci-dessous) pour ses données. Glisser pour tourner, molette pour zoomer.", explode:"Vue éclatée", assemble:"Assembler",
+    mbattcar:"Batterie : voir 4 batteries auto", mbattlfp:"Batterie : voir le pack LiFePO4", mreset:"Réinitialiser la vue",
+    bref:"valeur publiée de la machine de référence", bmodel:"du modèle OpenSCAD (lui-même estimé)", bcalc:"calculé à partir du modèle", best:"estimation",
+    msource:"Données : hardware/parts.json, généré depuis hardware/rainpocket_cart.scad et hardware/parts_src.json.",
+    dims:"Dimensions", massl:"Masse", rating:"Caractéristiques", material:"Matériau", cost:"Coût estimé", notes:"Remarques", reference:"Référence",
+    totals:"Total machine", loading:"Chargement des pièces 3D…",
+    bpside:"Côté", bptop:"Dessus", bpfront:"Face", bpdetail:"Détail tarière / transmission", bpsvg:"Télécharger cette feuille (SVG)", bppdf:"Télécharger les 4 feuilles (PDF)",
+    bpnote:"Généré depuis hardware/rainpocket_cart.scad par tools/blueprints.py. Toutes les cotes sont des estimations. CERN-OHL-P-2.0.",
+    acttitle:"Un poquet, étape par étape (automate Ada)", astep:"Étape ▶|",
+    steps:["Rouler","Approche lente","Arrêt","Aligner la tarière","Forer","Remonter","Prête à rouler"],
+    caps:["Les moteurs-roues avancent le long de la rangée à 0,6 m/s ; les codeurs comptent la distance jusqu’au poquet suivant.",
+      "À 10 cm du poquet, le contrôleur ralentit à 0,15 m/s pour s’arrêter pile sur la grille.",
+      "Roues arrêtées ; la machine se stabilise 0,2 s avant tout mouvement.",
+      "Les codeurs laissent une petite erreur de position ; le chariot de tarière la corrige avant la descente.",
+      "Le vérin descend la tarière ; le moteur démarre et fore jusqu’à la profondeur fixée. Une pierre provoque marche arrière et nouvel essai.",
+      "La tarière s’arrête et le vérin la remonte à 15 cm du sol.",
+      "Contrôle de verrouillage : tarière en haut, 0 tr/min, capteur de levée confirmé — alors seulement les roues peuvent tourner."],
+    vstep:"Durée de l’étape", vtime:"Temps simulé", valign:"Erreur d’alignement", vcur:"Courant batterie", vdepth:"Profondeur / levée", supervisor:"Superviseur (bouton d’arrêt)",
+    safety:"Couche de sécurité active : " },
+};
+for (const l of Object.keys(EXTRA)) Object.assign(T[l], EXTRA[l]);
 let lang = (new URLSearchParams(location.search).get("lang")) || (localStorage.getItem("rp-lang")) || "en";
 if (!T[lang]) lang = "en";
 const t = (k) => T[lang][k] ?? T.en[k];
@@ -222,7 +377,7 @@ async function loadAda() {
 const K = { phase:0, x:1, y:2, heading:3, speed:4, lift:5, depth:6, rpm:7, torque:8, power:9, current:10, left:11, packwh:12, usable:13,
   total:14, drill:15, drive:16, aux:17, time:18, work:19, done:20, refused:21, count:22, cols:23, rows:24, side:25, target:26,
   laterals:27, header:28, swaps:29, reversals:30, limp:31, batt:32, whpit:33, pph:34, eta:35, swapsNeeded:36, mass:37, offset:38,
-  depthCap:39, swapX:40, swapY:41, swapS:42, lateral:43, drip:44, mode:45, packMass:46, clearance:47, pitD:48, volts:49 };
+  depthCap:39, swapX:40, swapY:41, swapS:42, lateral:43, drip:44, mode:45, packMass:46, clearance:47, pitD:48, volts:49, align:50, ptimer:51 };
 const G = (k) => ada.rp_get(K[k]);
 
 // ---------- three.js scene ----------
@@ -242,13 +397,15 @@ const sun = new THREE.DirectionalLight(0xfff2d8, 1.6);
 sun.position.set(-20, 40, -10); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
 Object.assign(sun.shadow.camera, { left: -8, right: 8, top: 8, bottom: -8, near: 1, far: 100 });
 scene.add(sun, sun.target);
-function resize() { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
+const onResize = [];
+function resize() { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+  for (const f of onResize) f(); }
 addEventListener("resize", resize); resize();
 
 const M = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.85, ...o });
 const mats = { soil: M(0xc9a46b), field: M(0xbf955c), pit: M(0x5a3d22), spoil: M(0xd8b47a), refused: M(0xb3261e), pending: M(0xa88250),
   steel: M(0x2b2b2e, { metalness: 0.4, roughness: 0.5 }), orange: M(0xe8701a), tyre: M(0x1c1c1c), hub: M(0x666a70, { metalness: 0.6, roughness: 0.4 }),
-  lfp: M(0x2e6b3a), lead: M(0x202020), pipe: M(0x111111), emitter: M(0x3a75c4), shirt: M(0x3a75c4), skin: M(0x6b4423), cloth: M(0xd9a441), bumper: M(0xf2c200) };
+  lfp: M(0x2e6b3a), lead: M(0x202020), pipe: M(0x050505, { roughness: 0.4 }), emitter: M(0x18a9d6, { emissive: 0x0a4d66 }), wet: M(0x6e4e2c), vest: M(0xd7e81c, { emissive: 0x2a3000 }), stripe: M(0xe8e8e8, { metalness: 0.3 }), trousers: M(0x2c3e50), hat: M(0xd9b26a), estopY: M(0xf2c200), estopR: M(0xd0201a), lift: M(0xe0b21b), shirt: M(0x3a75c4), skin: M(0x6b4423), cloth: M(0xd9a441), bumper: M(0xf2c200) };
 
 let world = null;   // per-field objects
 function buildField() {
@@ -278,17 +435,20 @@ function buildField() {
   // drip laterals with emitters, header pipe
   if (G("drip")) {
     const nl = G("laterals");
-    const pipeGeo = new THREE.CylinderGeometry(0.008, 0.008, side, 6).rotateZ(Math.PI / 2);
-    const emit = new THREE.InstancedMesh(new THREE.SphereGeometry(0.014, 6, 4), mats.emitter, nl * Math.ceil(side / 0.3));
+    // v0.3: bolder, darker pipes; emitters as bright drippers with a wet spot each
+    const pipeGeo = new THREE.CylinderGeometry(0.02, 0.02, side, 10).rotateZ(Math.PI / 2);
+    const per = Math.ceil(side / 0.3) + 1;
+    const emit = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.03, 0.03, 0.05, 10), mats.emitter, nl * per);
+    const wet = new THREE.InstancedMesh(new THREE.CircleGeometry(0.11, 14).rotateX(-Math.PI / 2), mats.wet, nl * per);
     let n = 0;
     for (let k = 0; k < nl; k++) {
       const y = ada.rp_lateral_y(k) / 1000;
-      const p = new THREE.Mesh(pipeGeo, mats.pipe); p.position.set(side / 2, 0.01, y); g.add(p);
-      for (let x = 0.15; x < side; x += 0.3) { m4.makeTranslation(x, 0.015, y); emit.setMatrixAt(n++, m4); }
+      const p = new THREE.Mesh(pipeGeo, mats.pipe); p.position.set(side / 2, 0.02, y); p.castShadow = true; g.add(p);
+      for (let x = 0.15; x < side; x += 0.3) { m4.makeTranslation(x, 0.03, y); emit.setMatrixAt(n, m4); m4.makeTranslation(x, 0.002, y); wet.setMatrixAt(n, m4); n++; }
     }
-    emit.count = n; g.add(emit);
+    emit.count = n; wet.count = n; g.add(wet, emit);
     const hx = G("header");
-    if (hx >= 0) { const h = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, side, 8).rotateX(Math.PI / 2), mats.pipe); h.position.set(hx / 1000, 0.02, side / 2); g.add(h); }
+    if (hx >= 0) { const h = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, side, 10).rotateX(Math.PI / 2), mats.pipe); h.position.set(hx / 1000, 0.035, side / 2); g.add(h); }
   }
   // swap station: pack rack with spare packs (charging station deferred)
   const rack = new THREE.Group(); g.add(rack);
@@ -344,16 +504,49 @@ const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.6, 8), m
 const flight = new THREE.Mesh(new THREE.TorusKnotGeometry(0.06, 0.012, 48, 6, 1, 3), mats.hub); flight.scale.set(1, 1.6, 1); flight.position.y = 0.1; augerSpin.add(flight);
 const blade = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.012, 0.03), mats.hub); blade.position.y = 0.01; augerSpin.add(blade);
 const pulley = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.025, 24), mats.orange); pulley.position.y = 0.62; augerSpin.add(pulley);
-const actuator = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.5, 8), mats.steel); actuator.position.set(-0.12, 0.6, 0); auger.add(actuator);
+const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.04, 10), mats.steel); cap.position.y = 0.655; auger.add(cap);
 const shroud = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.16, 0.2, 20, 1, true), M(0xe8701a, { side: THREE.DoubleSide })); shroud.castShadow = true; cart.add(shroud);
-const arm = new THREE.Mesh(new THREE.BoxGeometry(1, 0.04, 0.04), mats.orange); arm.castShadow = true; cart.add(arm);
-// operator / supervisor walking alongside
+// v0.3 lift actuator: stands BESIDE the auger column (0.23 m inboard), clear of
+// the cutter and shroud; a yoke on the shaft-top cap carries the auger.
+const LIFT_SIDE = 0.23;
+const liftG = new THREE.Group(); cart.add(liftG);
+const liftPost = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.95, 0.04), mats.steel); liftPost.position.y = 0.73; liftG.add(liftPost);
+const liftBody = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.33, 12), mats.lift); liftBody.position.set(0, 1.0, 0); liftG.add(liftBody);
+const liftRod = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, 1, 8), mats.hub); liftG.add(liftRod);
+const liftFoot = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.05), mats.steel); liftFoot.position.y = 0.25; liftG.add(liftFoot);
+const yoke = new THREE.Mesh(new THREE.BoxGeometry(1, 0.02, 0.035), mats.hub); cart.add(yoke);
+const outArm = new THREE.Mesh(new THREE.BoxGeometry(1, 0.05, 0.05), mats.steel); cart.add(outArm);
+for (const o of [liftPost, liftBody, liftRod, yoke, outArm]) o.castShadow = true;
+// supervisor walking alongside: hi-vis vest, sun hat, stop pendant in hand, label
 const op = new THREE.Group(); scene.add(op);
-const legs = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.07, 0.85, 8), mats.cloth); legs.position.y = 0.43; op.add(legs);
-const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.12, 0.55, 10), mats.shirt); torso.position.y = 1.12; op.add(torso);
-const head = new THREE.Mesh(new THREE.SphereGeometry(0.11, 12, 10), mats.skin); head.position.y = 1.52; op.add(head);
-const remote = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.1, 0.04), mats.refused); remote.position.set(0.18, 1.0, 0); op.add(remote);
-op.traverse((o) => { o.castShadow = true; });
+const part = (geo, m, x, y, z, parent = op) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = true; parent.add(o); return o; };
+const hipL = new THREE.Group(), hipR = new THREE.Group(); hipL.position.set(0.09, 0.9, 0); hipR.position.set(-0.09, 0.9, 0); op.add(hipL, hipR);
+for (const hip of [hipL, hipR]) { part(new THREE.CylinderGeometry(0.065, 0.055, 0.82, 10), mats.trousers, 0, -0.41, 0, hip); part(new THREE.BoxGeometry(0.11, 0.07, 0.24), mats.tyre, 0, -0.85, 0.05, hip); }
+part(new THREE.CylinderGeometry(0.17, 0.15, 0.58, 14), mats.vest, 0, 1.2, 0);
+for (const y of [1.08, 1.24]) part(new THREE.CylinderGeometry(0.172, 0.168, 0.035, 14), mats.stripe, 0, y, 0);
+part(new THREE.CylinderGeometry(0.05, 0.05, 0.1, 8), mats.skin, 0, 1.53, 0);
+part(new THREE.SphereGeometry(0.11, 16, 12), mats.skin, 0, 1.66, 0);
+part(new THREE.CylinderGeometry(0.24, 0.24, 0.015, 20), mats.hat, 0, 1.75, 0);
+part(new THREE.CylinderGeometry(0.11, 0.12, 0.1, 16), mats.hat, 0, 1.8, 0);
+const shoulderL = new THREE.Group(), shoulderR = new THREE.Group(); shoulderL.position.set(0.2, 1.45, 0); shoulderR.position.set(-0.2, 1.45, 0); op.add(shoulderL, shoulderR);
+part(new THREE.CylinderGeometry(0.045, 0.04, 0.6, 8), mats.vest, 0, -0.3, 0, shoulderL);
+const forearm = part(new THREE.CylinderGeometry(0.045, 0.04, 0.6, 8), mats.vest, 0, -0.3, 0, shoulderR);
+shoulderR.rotation.x = -0.9;   // right arm forward, holding the stop pendant
+const pendant = new THREE.Group(); pendant.position.set(0, -0.62, 0.02); shoulderR.add(pendant);
+part(new THREE.BoxGeometry(0.08, 0.13, 0.07), mats.estopY, 0, 0, 0, pendant);
+const mushroom = part(new THREE.CylinderGeometry(0.04, 0.035, 0.035, 14), mats.estopR, 0, 0, 0.05, pendant); mushroom.rotation.x = Math.PI / 2;
+function makeLabel(text) {
+  const c = document.createElement("canvas"); c.width = 640; c.height = 112; const x = c.getContext("2d");
+  x.fillStyle = "rgba(255,250,240,0.95)"; x.strokeStyle = "#d0201a"; x.lineWidth = 6;
+  x.beginPath(); x.roundRect(4, 4, 632, 104, 20); x.fill(); x.stroke();
+  x.fillStyle = "#2b2118"; x.font = "bold 44px system-ui, sans-serif"; x.textAlign = "center"; x.textBaseline = "middle"; x.fillText(text, 320, 58);
+  return new THREE.CanvasTexture(c);
+}
+const opLabel = new THREE.Sprite(new THREE.SpriteMaterial({ map: makeLabel("Supervisor (stop button)"), depthTest: false }));
+opLabel.scale.set(1.5, 0.26, 1); opLabel.position.y = 2.15; opLabel.renderOrder = 10; op.add(opLabel);
+let labelLang = "en";
+function updateOpLabel() { if (labelLang === lang) return; labelLang = lang; opLabel.material.map.dispose(); opLabel.material.map = makeLabel(t("supervisor")); opLabel.material.needsUpdate = true; }
+const legs = { rotation: { set x(v) { hipL.rotation.x = v; hipR.rotation.x = -v; } } };   // walk cycle hook
 // dust
 const DUST = reduced ? 0 : 160;
 const dustGeo = new THREE.BufferGeometry(); const dustPos = new Float32Array(DUST * 3); const dustVel = new Float32Array(DUST * 3); const dustLife = new Float32Array(DUST);
@@ -387,6 +580,7 @@ function configure() {
 }
 let overviewPose = null;
 for (const k of ["area", "soil", "pack", "drip", "lateral"]) els[k].addEventListener("change", configure);
+els.drip.addEventListener("change", () => document.getElementById("driplabel").classList.toggle("on", els.drip.checked));
 els.spacing.addEventListener("input", () => { document.getElementById("spacingv").textContent = (els.spacing.value / 1000).toFixed(2) + " m"; });
 els.spacing.addEventListener("change", configure);
 els.speed.addEventListener("input", () => { document.getElementById("speedv").textContent = SPEEDS[+els.speed.value] + "×"; });
@@ -445,13 +639,178 @@ function hud() {
   $("h_mass").textContent = G("mass") + " kg";
 }
 
+// ---------- views: field sim, machine viewer, blueprints, actions (v0.3) ----------
+const PARTS = JSON.parse(document.getElementById("partsjson").textContent);
+let mode = "sim";
+const tabs = { sim: $("tab_sim"), machine: $("tab_machine"), blue: $("tab_blue"), actions: $("tab_actions") };
+function setMode(m) {
+  if (m === mode) return;
+  const prev = mode; mode = m;
+  for (const [k, b] of Object.entries(tabs)) b.classList.toggle("on", k === m);
+  $("hud").style.display = m === "sim" ? "" : "none";
+  $("ctl").style.display = m === "sim" ? "" : "none";
+  $("minfo").style.display = m === "machine" ? "block" : "none";
+  $("mbar").style.display = m === "machine" ? "flex" : "none";
+  $("bp").style.display = m === "blue" ? "flex" : "none";
+  $("act").style.display = m === "actions" ? "block" : "none";
+  controls.enabled = m === "sim" || m === "actions";
+  mcontrols.enabled = m === "machine";
+  if (m === "machine") loadMachine();
+  if (m === "actions") enterActions();
+  if (prev === "actions") configure();          // back to the field settings
+}
+for (const [k, b] of Object.entries(tabs)) b.onclick = () => setMode(k);
+
+// --- machine viewer: one STL per part, exported from the SCAD by tools/gen_parts.py ---
+const mscene = new THREE.Scene(); mscene.background = new THREE.Color(0xeef1f4);
+mscene.add(new THREE.HemisphereLight(0xffffff, 0x8c7a62, 1.0));
+const msun = new THREE.DirectionalLight(0xffffff, 1.4); msun.position.set(-2, 4, 3); mscene.add(msun);
+const mground = new THREE.Mesh(new THREE.CircleGeometry(3, 48).rotateX(-Math.PI / 2), M(0xd8cdb8)); mground.position.y = -0.001; mscene.add(mground);
+mscene.add(new THREE.GridHelper(4, 20, 0xb0a48c, 0xc9bfa9));
+const mcam = new THREE.PerspectiveCamera(38, innerWidth / innerHeight, 0.05, 100);
+onResize.push(() => { mcam.aspect = camera.aspect; mcam.updateProjectionMatrix(); });
+const mcontrols = new OrbitControls(mcam, renderer.domElement); mcontrols.enableDamping = true; mcontrols.enabled = false;
+const MHOME = { pos: new THREE.Vector3(-1.2, 1.5, 2.6), tgt: new THREE.Vector3(0.65, 0.35, 0) };
+function mhome() { mcam.position.copy(MHOME.pos); mcontrols.target.copy(MHOME.tgt); }
+mhome();
+const mroot = new THREE.Group(); mroot.rotation.x = -Math.PI / 2; mroot.scale.setScalar(0.001); mscene.add(mroot);  // SCAD mm, Z up
+const mparts = {};   // id -> { meshes:[{obj, explode}], data, variantMeshes }
+let mLoaded = 0, mTotal = 0, mStarted = false, explodeT = 0, explodeGoal = 0, mSel = null, showCar = false;
+function parseSTL(buf) {
+  const dv = new DataView(buf), n = dv.getUint32(80, true), pos = new Float32Array(n * 9);
+  for (let i = 0, o = 84; i < n; i++, o += 50) for (let j = 0; j < 9; j++) pos[i * 9 + j] = dv.getFloat32(o + 12 + 4 * j, true);
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(pos, 3)); g.computeVertexNormals(); return g;
+}
+function addMesh(id, file, explode, color, list) {
+  mTotal++;
+  const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.6, metalness: 0.15 });
+  return fetch("models/" + file + ".stl").then((r) => { if (!r.ok) throw new Error("models/" + file + ".stl " + r.status); return r.arrayBuffer(); }).then((b) => {
+    const obj = new THREE.Mesh(parseSTL(b), mat); obj.userData.part = id; mroot.add(obj);
+    list.push({ obj, explode: new THREE.Vector3(...explode) }); mLoaded++;
+    applyBatteryVariant();
+  });
+}
+function loadMachine() {
+  if (mStarted) return; mStarted = true;
+  $("mdata").textContent = t("loading");
+  const jobs = [];
+  for (const p of PARTS.parts) {
+    const e = mparts[p.id] = { data: p, meshes: [], variantMeshes: [] };
+    for (const m of p.meshes) jobs.push(addMesh(p.id, m.file, m.explode, p.color, e.meshes));
+    if (p.variant) for (const m of p.variant.meshes) jobs.push(addMesh(p.id, m.file, m.explode, p.id === "battery" ? "#222222" : p.color, e.variantMeshes));
+    const b = document.createElement("button"); b.textContent = p.name; b.dataset.part = p.id; b.onclick = () => selectPart(p.id); $("mlist").append(b);
+  }
+  Promise.all(jobs).then(() => { selectPart(mSel || "lift"); }).catch((e) => { errors.push({ kind: "models", message: String(e) }); showErr(String(e)); });
+}
+function applyBatteryVariant() {
+  const b = mparts.battery; if (!b) return;
+  for (const m of b.meshes) m.obj.visible = !showCar;
+  for (const m of b.variantMeshes) m.obj.visible = showCar;
+}
+function partData(id) { const e = mparts[id]; if (!e) return null; const p = e.data; return id === "battery" && showCar ? { ...p, ...p.variant } : p; }
+const badge = (b) => '<span class="badge b-' + b + '">' + b + "</span>";
+const esc = (x) => String(x).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+function selectPart(id) {
+  mSel = id;
+  for (const [k, e] of Object.entries(mparts)) for (const m of [...e.meshes, ...e.variantMeshes]) m.obj.material.emissive.setHex(k === id ? 0x553300 : 0x000000);
+  document.querySelectorAll("#mlist button").forEach((b) => b.classList.toggle("sel", b.dataset.part === id));
+  const p = partData(id); if (!p) return;
+  const d = p.dims_mm;
+  let h = "<h3>" + esc(p.name) + "</h3><table>";
+  h += "<tr><td>" + t("dims") + "</td><td>" + d.join(" × ") + " mm " + badge("model") + "<br><small>L × W × H, bounding box</small></td></tr>";
+  h += "<tr><td>" + t("massl") + "</td><td>" + p.mass.kg + " kg " + badge(p.mass.basis) + (p.mass.note ? "<br><small>" + esc(p.mass.note) + "</small>" : "") + "</td></tr>";
+  h += "<tr><td>" + t("rating") + "</td><td>" + esc(p.rating) + " " + badge("est") + "</td></tr>";
+  h += "<tr><td>" + t("material") + "</td><td>" + esc(p.material) + " " + badge("est") + "</td></tr>";
+  h += "<tr><td>" + t("cost") + "</td><td>€ " + p.cost.eur + " " + badge(p.cost.basis) + (p.cost.note ? "<br><small>" + esc(p.cost.note) + "</small>" : "") + "</td></tr>";
+  if (p.ref) h += "<tr><td>" + t("reference") + "</td><td>" + esc(p.ref.text) + " " + badge("ref") + '<br><small><a href="' + esc(p.ref.url) + '" target="_blank" rel="noopener">' + esc(p.ref.url.replace(/^https:\/\//, "").slice(0, 48)) + "…</a></small></td></tr>";
+  if (p.notes) h += "<tr><td>" + t("notes") + "</td><td>" + esc(p.notes) + "</td></tr>";
+  $("mdata").innerHTML = h + "</table>";
+  let kg = 0, eur = 0; for (const k of Object.keys(mparts)) { const q = partData(k); kg += q.mass.kg; eur += q.cost.eur; }
+  $("mtotal").textContent = t("totals") + ": " + kg.toFixed(1) + " kg, ~€ " + eur.toLocaleString("en-GB") + " (" + t("best") + ")";
+}
+$("explode").onclick = () => { explodeGoal = explodeGoal ? 0 : 1; if (reduced) explodeT = explodeGoal; $("explode").textContent = explodeGoal ? t("assemble") : t("explode"); };
+$("mbatt").onclick = () => { showCar = !showCar; applyBatteryVariant(); $("mbatt").textContent = showCar ? t("mbattlfp") : t("mbattcar"); selectPart("battery"); };
+$("mreset").onclick = mhome;
+function stepMachine(dt) {
+  if (explodeT !== explodeGoal) { const s = dt * 1.6; explodeT = explodeGoal > explodeT ? Math.min(1, explodeT + s) : Math.max(0, explodeT - s); }
+  const e = explodeT * explodeT * (3 - 2 * explodeT);   // smoothstep
+  for (const p of Object.values(mparts)) for (const m of [...p.meshes, ...p.variantMeshes]) m.obj.position.copy(m.explode).multiplyScalar(e);
+}
+const ray = new THREE.Raycaster(); let downXY = null;
+renderer.domElement.addEventListener("pointerdown", (ev) => { downXY = [ev.clientX, ev.clientY]; });
+renderer.domElement.addEventListener("pointerup", (ev) => {
+  if (mode !== "machine" || !downXY || Math.hypot(ev.clientX - downXY[0], ev.clientY - downXY[1]) > 5) return;
+  const r = renderer.domElement.getBoundingClientRect();
+  ray.setFromCamera(new THREE.Vector2((ev.clientX - r.left) / r.width * 2 - 1, -(ev.clientY - r.top) / r.height * 2 + 1), mcam);
+  const hit = ray.intersectObjects(mroot.children.filter((o) => o.visible), false)[0];
+  if (hit) selectPart(hit.object.userData.part);
+});
+function partScreenPos(id) {   // test hook: screen point on a part (centre of its first mesh's bounding box)
+  const m = mparts[id].meshes[0].obj; m.geometry.computeBoundingBox();
+  const c = m.geometry.boundingBox.getCenter(new THREE.Vector3()); m.localToWorld(c); c.project(mcam);
+  const r = renderer.domElement.getBoundingClientRect();
+  return { x: r.left + (c.x + 1) / 2 * r.width, y: r.top + (1 - c.y) / 2 * r.height };
+}
+
+// --- blueprints ---
+for (const b of document.querySelectorAll("#bp button[data-sheet]")) b.onclick = () => {
+  $("bpimg").src = "drawings/" + b.dataset.sheet + ".svg"; $("bp_svg").href = "drawings/" + b.dataset.sheet + ".svg";
+  document.querySelectorAll("#bp button[data-sheet]").forEach((x) => x.classList.toggle("on", x === b));
+};
+$("bp_side").classList.add("on");
+$("bpimg").style.cursor = "zoom-in"; $("bpimg").title = "Open full size";
+$("bpimg").onclick = () => window.open($("bpimg").src, "_blank", "noopener");
+
+// --- actions: the Ada cycle, step by step ---
+const STEP_OF = { 1: 0, 7: 0, 10: 0, 2: 1, 3: 2, 15: 3, 4: 4, 5: 4, 6: 5, 16: 6 };
+let actPlaying = true, actStepping = false, actFrom = -1, actAcc = 0, actMs = 0, actStepStart = 0, actStep = -1, actDone = new Set();
+for (let i = 0; i < 7; i++) { const d = document.createElement("div"); d.id = "st" + i; $("steps").append(d); }
+const AV = ["rpm", "torque", "vcur", "vdepth", "valign", "vstep"];
+for (const k of AV) { const d = document.createElement("div"); d.id = "av_" + k; $("avals").append(d); }
+function enterActions() {
+  ada.rp_configure(300, +els.spacing.value, els.drip.checked ? 1 : 0, +els.lateral.value, +els.soil.value, +els.pack.value, 7);
+  stopOn = false; els.stop.classList.remove("on"); ada.rp_set_stop(0);
+  buildField(); lastDone = 0; lastSwaps = 0; ada.rp_start();
+  actPlaying = !reduced; actStepping = false; actAcc = 0; actStep = -1; actDone = new Set(); actMs = 0; actStepStart = 0;
+  actionsHud();
+}
+function actionsHud() {
+  const ph = G("phase"), st = STEP_OF[ph];
+  if (st !== undefined && st !== actStep) { if (actStep >= 0) actDone.add(actStep); if (st === 0) actDone.clear(); actStep = st; actStepStart = actMs; }
+  const names = t("steps");
+  for (let i = 0; i < 7; i++) { const d = $("st" + i); d.textContent = (i + 1) + ". " + names[i]; d.className = i === actStep ? "cur" : actDone.has(i) ? "done" : ""; }
+  $("acap").textContent = st === undefined ? (ph === 0 ? "" : t("safety") + t("phases")[ph]) : t("caps")[st];
+  const lift = G("lift");
+  const val = { rpm: [t("rpm"), G("rpm")], torque: [t("torque"), (G("torque") / 10).toFixed(1) + " Nm"],
+    vcur: [t("vcur"), (G("current") / 1000).toFixed(1) + " A"], vdepth: [t("vdepth"), (lift < 0 ? -lift + " mm ↓" : lift + " mm ↑")],
+    valign: [t("valign"), G("align") + " mm"], vstep: [t("vstep"), ((actMs - actStepStart) / 1000).toFixed(2) + " s"] };
+  for (const k of AV) $("av_" + k).innerHTML = esc(val[k][0]) + "<b>" + esc(val[k][1]) + "</b>";
+  $("a_play").textContent = actPlaying ? t("pause") : t("play");
+}
+$("a_play").onclick = () => { actPlaying = !actPlaying; actStepping = false; actionsHud(); };
+$("a_step").onclick = () => { actStepping = true; actPlaying = true; actFrom = STEP_OF[G("phase")]; };
+$("a_restart").onclick = enterActions;
+function stepActions(dt) {
+  if (!actPlaying) return;
+  actAcc += dt * 1000 * +$("a_speed").value;
+  while (actAcc >= 10) {
+    actAcc -= 10; ada.rp_advance(10); actMs += 10;
+    const st = STEP_OF[G("phase")];
+    if (st !== undefined && st !== actStep) actionsHud();   // step clock starts exactly at the transition
+    if (actStepping && st !== undefined && st !== actFrom) { actPlaying = false; actStepping = false; actAcc = 0; break; }
+  }
+}
+
 // ---------- frame ----------
 let last = performance.now(), fpsAcc = 0, fpsN = 0, hudT = 0;
 function frame(now) {
   const dt = Math.min(0.1, (now - last) / 1000); last = now;
   fpsAcc += dt; fpsN++; if (fpsAcc > 1) { fps = fpsN / fpsAcc; fpsAcc = 0; fpsN = 0; }
-  const mult = SPEEDS[+els.speed.value];
-  if (playing && ada) ada.rp_advance(Math.min(600000, Math.round(dt * 1000 * mult)));
+  if (mode === "machine") { stepMachine(dt); mcontrols.update(); renderer.render(mscene, mcam); requestAnimationFrame(frame); return; }
+  if (mode === "blue") { requestAnimationFrame(frame); return; }
+  const mult = mode === "actions" ? +$("a_speed").value : SPEEDS[+els.speed.value];
+  if (mode === "actions") stepActions(dt);
+  else if (playing && ada) ada.rp_advance(Math.min(600000, Math.round(dt * 1000 * mult)));
   if (ada) {
     const ph = G("phase");
     const ax = G("x") / 1000, ay = G("y") / 1000, h = G("heading") * Math.PI / 180, lift = G("lift") / 1000;
@@ -465,17 +824,25 @@ function frame(now) {
     // auger in world-aligned cart coords
     auger.position.set(ax - cx, Math.max(lift, -0.4), ay - cz);
     shroud.position.set(ax - cx, 0.1, ay - cz);
-    const mid = new THREE.Vector3(Math.cos(h) * 0.35, 0.45, Math.sin(h) * 0.35);
-    const tip = new THREE.Vector3(ax - cx, 0.45, ay - cz);
-    arm.position.copy(mid.clone().add(tip).multiplyScalar(0.5)); arm.lookAt(tip.clone().add(cart.position)); arm.rotateY(Math.PI / 2);
-    arm.scale.x = Math.max(0.1, mid.distanceTo(tip));
+    // lift actuator beside the column, on the side toward the cart centre line
+    let px = cx - ax, pz = cz - ay; const along = px * Math.cos(h) + pz * Math.sin(h);
+    px -= along * Math.cos(h); pz -= along * Math.sin(h);
+    let pl = Math.hypot(px, pz); if (pl < 0.05) { px = -Math.sin(h); pz = Math.cos(h); pl = 1; }
+    px /= pl; pz /= pl;
+    const lx = ax - cx + px * LIFT_SIDE, lz = ay - cz + pz * LIFT_SIDE;
+    liftG.position.set(lx, 0, lz);
+    const yokeY = auger.position.y + 0.665, bodyLow = 1.0 - 0.165;
+    liftRod.scale.y = Math.max(0.02, bodyLow - yokeY); liftRod.position.y = (bodyLow + yokeY) / 2;
+    yoke.position.set((ax - cx + lx) / 2, yokeY, (ay - cz + lz) / 2); yoke.scale.x = LIFT_SIDE; yoke.rotation.y = -Math.atan2(pz, px);
+    // outrigger arm from the frame centre line to the actuator foot
+    outArm.position.set(lx / 2, 0.25, lz / 2); outArm.scale.x = Math.max(0.05, Math.hypot(lx, lz)); outArm.rotation.y = -Math.atan2(lz, lx);
     packLFP.visible = G("packMass") !== 64; packLead.visible = !packLFP.visible;
     spin += G("rpm") / 60 * 6.283 * dt * Math.min(mult, 3); augerSpin.rotation.y = spin;
     wheelSpin += G("speed") / 1000 / 0.2 * dt * Math.min(mult, 10); for (const w of wheels) w.rotation.z = -wheelSpin;
     bumper.material = bumperOn ? mats.refused : mats.bumper;
     // operator walks on the other side of the machine
     op.position.set(cx - Math.cos(h) * 0.6 + Math.sin(h) * (track / 2 + 0.6), 0, cz - Math.sin(h) * 0.6 - Math.cos(h) * (track / 2 + 0.6));
-    op.rotation.y = -h + Math.PI / 2; legs.rotation.x = G("speed") > 0 ? Math.sin(now / 150) * 0.15 : 0;
+    op.rotation.y = -h + Math.PI / 2; legs.rotation.x = G("speed") > 0 && !reduced ? Math.sin(now / 150) * 0.35 : 0; updateOpLabel();
     if (ph === 5 && G("rpm") > 0) puff(ax, ay, Math.ceil(dt * 60));
     if (DUST) stepDust(dt);
     updatePits();
@@ -485,7 +852,12 @@ function frame(now) {
     if (ph === 14 && lastPhase !== 14) { beep(660, 0.2); setTimeout(() => beep(990, 0.3), 220); }
     lastDone = d; lastSwaps = sw; lastPhase = ph;
     sun.position.set(cx - 20, 40, cz - 10); sun.target.position.set(cx, 0, cz);
-    if (follow) { const goal = new THREE.Vector3(cx, 0, cz); const deltaT = goal.clone().sub(controls.target); if (deltaT.length() < 4) deltaT.multiplyScalar(0.2); controls.target.add(deltaT); camera.position.add(deltaT); }
+    if (mode === "actions") {
+      // close side view of the auger, from the side away from the lift actuator
+      const goalT = new THREE.Vector3(ax, 0.35, ay), goalP = new THREE.Vector3(ax - px * 2.0 - Math.cos(h) * 0.6, 1.05, ay - pz * 2.0 - Math.sin(h) * 0.6);
+      controls.target.lerp(goalT, 0.12); camera.position.lerp(goalP, 0.08);
+      hudT += dt; if (hudT > 0.05) { hudT = 0; actionsHud(); }
+    } else if (follow) { const goal = new THREE.Vector3(cx, 0, cz); const deltaT = goal.clone().sub(controls.target); if (deltaT.length() < 4) deltaT.multiplyScalar(0.2); controls.target.add(deltaT); camera.position.add(deltaT); }
     hudT += dt; if (hudT > 0.1) { hudT = 0; hud(); }
   }
   controls.update();
@@ -503,7 +875,9 @@ document.getElementById("spacingv").textContent = "0.70 m";
 document.getElementById("speedv").textContent = SPEEDS[+els.speed.value] + "×";
 await loadAda();
 configure();
-window.rp = { ada, G, K, configure, report, errors };   // test hook
+window.rp = { ada, G, K, configure, report, errors, setMode, get mode() { return mode; },
+  machine: { get loaded() { return mLoaded; }, get total() { return mTotal; }, get selected() { return mSel; }, get explode() { return explodeT; }, screenPos: partScreenPos, select: selectPart },
+  actions: { get step() { return actStep; }, get playing() { return actPlaying; } } };   // test hook
 requestAnimationFrame(frame);
 </script>
 </body>

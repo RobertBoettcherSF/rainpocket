@@ -160,6 +160,8 @@ package body Rainpocket.API is
          when 48 => return Integer (W.Cfg.Plot.Pit_Diameter);
          when 49 => return Integer (Under_Load (W.Prof, Left_Permille (W),
                               Rainpocket.Types.Milliamps (Integer'Max (-200_000, Integer'Min (200_000, W.Current)))));
+         when 50 => return W.Align_Um / 1_000;
+         when 51 => return W.Timer_Ms;
          when others => return -1;
       end case;
    end Rp_Get;

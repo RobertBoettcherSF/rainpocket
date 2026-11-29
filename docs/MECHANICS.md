@@ -56,7 +56,10 @@ Engine + fuel out; motor and pack in (pack removable for charging); frame tube w
 ## v0.2 self-driving layout (estimates)
 
 - **Drive**: two 48 V hub motors in the wheels (differential steering for row turns); wheel encoders count distance to the next pit. Cruise 0.6 m/s, slow approach 0.15 m/s for the last 10 cm.
-- **Lift**: a 48 V linear actuator from a frame post to the swing arm lowers and lifts the auger (~120 W while moving). The manual seesaw stays as the fallback when the actuator fails.
+- **Lift**: a linear actuator (24 V via DC-DC, est.) on a post on the inboard rail, **230 mm beside the auger axis** (v0.3: outside the 380 mm shroud, clear of the cutter path); its rod pushes a yoke on the shaft-top bearing cap (~120 W while moving). The manual seesaw stays as the fallback when the actuator fails.
+- **Outrigger rail** (v0.3): a side rail at the auger line from the auger column to the rear cross member carries the column, both belt stages and the auger motor, so nothing overhangs.
+- **Controller and sensors**: sealed box behind the handlebar, wheel encoders, front bumper bar (switches) covering the frame and the shroud, stop-radio antenna.
+- **Align step** (v0.3): after stopping, the controller measures the encoder error (stand-in 0–20 mm) and jogs the auger carriage before lowering; a **ready check** (auger up, rpm 0) runs before the wheels move.
 - **Track width** = drip lateral spacing (0.8–1.5 m, `lateral_spacing` in the cart model): the cart straddles one lateral and drills beside it at `pit_offset` (350 mm) on an outrigger; pipes are keep-out zones (clearance 100 mm, depth cap 180 mm).
 - **Battery tray**: one 48 V swap pack on rails, or a 2 × 2 tray for four 12 V car batteries.
 

@@ -42,7 +42,7 @@ package body Rainpocket.Autonomy is
             X => Pit_X (C.Plot, L, 1) - Mm (C.Plot.Pit_Spacing),
             Y => Pit_Y (C.Plot, L, 1), Heading => 0, Speed => 0,
             Lift => Lift_Clear_Mm, Depth_Um => 0, Rpm => 0, Torque => 0, Power_W => 0,
-            Current => 0, Timer_Ms => 0, Clear_Ms => 0, Turn_From => 0, Go_X => 0, Go_Y => 0,
+            Current => 0, Timer_Ms => 0, Align_Um => 0, Clear_Ms => 0, Turn_From => 0, Go_X => 0, Go_Y => 0,
             Ctl => (others => <>), Rock => False,
             Rng => (if C.Seed = 0 then 1 else C.Seed),
             Pack_Used => 0, Total => 0, Drill_E => 0, Drive_E => 0, Aux_E => 0,
@@ -243,8 +243,26 @@ package body Rainpocket.Autonomy is
          when Settling =>
             W.Timer_Ms := W.Timer_Ms + Tick_Ms;
             if W.Timer_Ms >= Settle_Ms then
+               W.Ph := Aligning;
+               W.Timer_Ms := 0;
+               W.Align_Um := Next_Random (W.Rng) * Align_Max_Mm;   --  0 .. 20 mm in um
+            end if;
+
+         when Aligning =>
+            Aux_W := Aux_W + Lift_Power_W / 2;
+            W.Timer_Ms := W.Timer_Ms + Tick_Ms;
+            if W.Timer_Ms > Align_Min_Ms then
+               W.Align_Um := Integer'Max (0, W.Align_Um - Align_Mm_S * Tick_Ms);
+            end if;
+            if W.Timer_Ms > Align_Min_Ms and then W.Align_Um = 0 then
                W.Ph := Lowering;
                W.Timer_Ms := 0;
+            end if;
+
+         when Ready =>
+            W.Timer_Ms := W.Timer_Ms + Tick_Ms;
+            if W.Timer_Ms >= Ready_Ms then
+               Next_Pit (W);
             end if;
 
          when Lowering =>
@@ -322,7 +340,8 @@ package body Rainpocket.Autonomy is
                   W.Ph := Settling;   --  interrupted pit: drill it again
                   W.Timer_Ms := 0;
                else
-                  Next_Pit (W);
+                  W.Ph := Ready;
+                  W.Timer_Ms := 0;
                end if;
             end if;
 

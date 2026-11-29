@@ -1,6 +1,6 @@
 # Web-safe checklist (core: software/src)
 
-From the ada-bot-brain template. Applies to `Rainpocket.*` core units only (v0.2 adds `Drive`, `Field`, `Autonomy`, `Api` — all checked; the WebAssembly build uses `-gnatp` and imports only `__gnat_put_exception`); the simulator and smoke test are native runners.
+From the ada-bot-brain template. Applies to `Rainpocket.*` core units only (v0.2 adds `Drive`, `Field`, `Autonomy`, `Api`; v0.3 adds the `Aligning` and `Ready` phases and two `rp_get` keys — all checked; the WebAssembly build uses `-gnatp` and imports only `__gnat_put_exception`); the simulator and smoke test are native runners.
 
 - [x] No tasking
 - [x] No heap, allocators, or unbounded containers

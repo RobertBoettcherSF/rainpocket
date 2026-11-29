@@ -6,7 +6,7 @@
 package Rainpocket.API is
 
    Version_Major : constant := 0;
-   Version_Minor : constant := 2;
+   Version_Minor : constant := 3;
 
    function Rp_Version return Integer
      with Export, Convention => C, External_Name => "rp_version";

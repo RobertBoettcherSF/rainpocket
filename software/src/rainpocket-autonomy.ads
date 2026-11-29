@@ -1,5 +1,6 @@
---  Self-driving cycle (v0.2): drive -> slow approach -> stop on the pit grid
---  (wheel encoders) -> lower auger (electric lift) -> drill -> lift -> drive.
+--  Self-driving cycle (v0.3): drive -> slow approach -> stop on the pit grid
+--  (wheel encoders) -> align (the auger carriage corrects the encoder error)
+--  -> lower auger (electric lift) -> drill -> lift -> ready check -> drive.
 --  The operator walks alongside as supervisor with a stop button.
 --
 --  Safety layers, highest first, checked every 10 ms tick:
@@ -28,7 +29,10 @@ package Rainpocket.Autonomy with Pure is
 
    type Phase is
      (Waiting, Driving, Approach, Settling, Lowering, Drilling, Lifting,
-      Turning, Returning, Swapping, Resuming, Stopped, Obstacle, Fault, Done);
+      Turning, Returning, Swapping, Resuming, Stopped, Obstacle, Fault, Done,
+      Aligning, Ready);
+   --  Aligning and Ready were added in v0.3 at the end so the earlier
+   --  Phase'Pos numbers (used by the web page) stay the same.
    subtype Moving_Phase is Phase
      with Static_Predicate => Moving_Phase in Driving | Approach | Turning | Returning | Resuming;
    subtype Auger_In_Ground is Phase
@@ -59,6 +63,10 @@ package Rainpocket.Autonomy with Pure is
    Lower_Mm_S    : constant := 300;
    Raise_Mm_S    : constant := 400;
    Settle_Ms     : constant := 200;
+   Align_Max_Mm  : constant := 20;     --  stand-in encoder error after stopping (0 .. 20 mm)
+   Align_Mm_S    : constant := 100;    --  auger carriage jog speed on the outrigger
+   Align_Min_Ms  : constant := 100;    --  measure, then jog
+   Ready_Ms      : constant := 100;    --  interlock check: auger up, rpm 0, lift sensor confirms
    Clear_Ms      : constant := 2_000;  --  bumper clear time before resuming
    Swap_X        : constant := 0;
    Swap_Y        : constant := -1_500;
@@ -83,6 +91,7 @@ package Rainpocket.Autonomy with Pure is
       Power_W   : Natural := 0;        --  total electrical power this tick
       Current   : Integer := 0;        --  pack current, mA
       Timer_Ms  : Natural := 0;
+      Align_Um  : Natural := 0;        --  remaining alignment error, micrometres
       Clear_Ms  : Natural := 0;
       Turn_From : Mm := 0;
       Go_X      : Mm := 0;

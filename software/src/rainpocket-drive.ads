@@ -26,7 +26,7 @@ package Rainpocket.Drive with Pure is
    Drive_Efficiency_Pc : constant := 70;      --  hub motors + controller
    Lift_Power_W        : constant := 120;     --  electric lift actuator moving
    Idle_Power_W        : constant := 15;      --  controller, sensors, display
-   Machine_Mass_Kg     : constant := 85;      --  without pack
+   Machine_Mass_Kg : constant := 95;      --  without pack
 
    type Watts is range 0 .. 100_000;
 

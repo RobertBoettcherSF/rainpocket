@@ -8,6 +8,13 @@
 //
 // Render a preview:
 //   openscad -o preview.png --imgsize=1200,800 --viewall --autocenter rainpocket_cart.scad
+// v0.3: `part` selects one part (STL export for the web viewer, tools/gen_parts.py);
+// `view` makes a 2D projection for the blueprints (tools/blueprints.py).
+
+/* [Output] */
+part = "all";   // ["all", "frame", "auger", "belt", "auger_motor", "drive_motors", "wheels", "lift", "battery", "controller", "outrigger", "drip"]
+view = "3d";    // ["3d", "top", "side", "front"]
+side = 0;       // [-1, 0, 1] wheels / hub motors: 0 = both, -1 or 1 = one side (web viewer explode)
 
 /* [Variant] */
 variant      = "orange";  // ["orange":side-view production build, "red":earlier build with pillow blocks, oval shroud, V handlebars]
@@ -102,6 +109,19 @@ module tube(len) { // square tube along +X
     }
 }
 
+module tube_y(len, b = beam) { // square tube along +Y, same section
+    difference() {
+        cube([b, len, b]);
+        translate([beam_wall, -1, beam_wall]) cube([b - 2*beam_wall, len + 2, b - 2*beam_wall]);
+    }
+}
+module tube_z(len, b = 40) { // square tube along +Z
+    difference() {
+        cube([b, b, len]);
+        translate([beam_wall, beam_wall, -1]) cube([b - 2*beam_wall, b - 2*beam_wall, len + 2]);
+    }
+}
+
 module frame() {
     color(variant == "red" ? paint : dark)
     if (variant == "red") {
@@ -110,8 +130,8 @@ module frame() {
     } else {
         for (s = [-1, 1]) translate([0, s*rail_gap/2 - beam/2, beam_z - beam/2]) tube(frame_len);
         for (x = [0, auger_x + 200, axle_x, frame_len - beam])
-            translate([x, -rail_gap/2, beam_z - beam/2]) cube([beam, rail_gap, beam]);
-        translate([axle_x - 20, -track/2, beam_z - 20]) cube([40, track, 40]); // axle beam
+            translate([x, -rail_gap/2, beam_z - beam/2]) tube_y(rail_gap);
+        translate([axle_x - 20, -track/2, beam_z - 20]) tube_y(track, 40); // axle beam
     }
 }
 
@@ -126,30 +146,55 @@ module wheel() {
 }
 
 module wheels() {
-    for (s = [-1, 1]) translate([axle_x, s*track/2, wheel_d/2]) {
+    for (s = side == 0 ? [-1, 1] : [side]) translate([axle_x, s*track/2, wheel_d/2]) {
         wheel();
-        if (autonomy) color([0.25, 0.25, 0.28]) rotate([90, 0, 0]) cylinder(d = hub_d, h = wheel_w + 10, center = true); // hub motor
     }
+}
+
+module hub_motors() { // 48 V hub motors inside the rims, one per wheel
+    if (autonomy) for (s = side == 0 ? [-1, 1] : [side]) translate([axle_x, s*track/2, wheel_d/2])
+        color([0.25, 0.25, 0.28]) rotate([90, 0, 0]) cylinder(d = hub_d, h = wheel_w + 10, center = true);
 }
 
 auger_y = (autonomy && show_drip) ? pit_offset : 0; // auger column sits beside the lateral
 
-module lift_actuator() { // 48 V linear actuator from a frame post to the swing arm (seesaw kept for manual use)
-    if (autonomy) translate([0, auger_y, 0]) {
-        color(paint) translate([swing_pivot_x + 130, -20, beam_z]) cube([40, 40, 420]);
-        color(dark) hull() {
-            translate([swing_pivot_x + 150, 0, beam_z + 400]) sphere(d = 50);
-            translate([auger_x + 110, 0, beam_z + 230]) sphere(d = 50);
+// v0.3: the lift actuator stands BESIDE the auger column (inboard, on the rail),
+// clear of the cutter and shroud; a yoke on the shaft top cap carries the auger.
+lift_side   = 230;                  // actuator axis to auger axis (> shroud radius)
+lift_y      = auger_y - lift_side;  // across position of the actuator
+yoke_z      = pulley_z + 45;        // yoke height (auger in drilling position)
+module lift_actuator() { // 48 V linear actuator, rod down (seesaw kept for manual use)
+    if (autonomy) {
+        color(paint) translate([auger_x - 20, lift_y - 20, beam_z + beam/2]) cube([40, 40, 720]); // post on the rail
+        color(dark) translate([auger_x, lift_y + 45, yoke_z + 120]) cylinder(d = 50, h = 330);  // actuator body
+        color(steel) translate([auger_x, lift_y + 45, yoke_z]) cylinder(d = 22, h = 125);       // rod
+        color(steel) hull() { // yoke from the rod end to the bearing cap on the shaft top
+            translate([auger_x, lift_y + 45, yoke_z]) cylinder(d = 30, h = 12);
+            translate([auger_x, auger_y, yoke_z]) cylinder(d = 40, h = 12);
         }
-        color(steel) hull() {
-            translate([auger_x + 110, 0, beam_z + 230]) sphere(d = 22);
-            translate([auger_x + 60, 0, beam_z + 60]) sphere(d = 22);
-        }
+        color(dark) translate([auger_x, auger_y, pulley_z + 25]) cylinder(d = 45, h = 32); // bearing cap
     }
 }
 
-module outrigger() { // cross member carrying the offset auger column
-    if (auger_y > 0) color(dark) translate([auger_x + 120, -rail_gap/2, beam_z - beam/2]) cube([beam, rail_gap/2 + auger_y + 60, beam]);
+module controller() { // sealed controller box, wheel encoders, front bumper, stop-radio antenna
+    if (autonomy) {
+        color([0.15, 0.2, 0.3]) translate([post_x + 60, -110, beam_z + beam/2]) cube([200, 220, 110]);
+        color([0.9, 0.75, 0.1]) translate([post_x + 160, 0, beam_z + beam/2 + 110]) cylinder(d = 30, h = 25); // status light
+        color(dark) translate([post_x + 230, 80, beam_z + beam/2 + 110]) cylinder(d = 8, h = 260);       // antenna
+        bump_y0 = -rail_gap/2 - 120; bump_y1 = auger_y + cone_top_d/2 + 20; // covers the frame and the auger shroud
+        color([0.1, 0.1, 0.1]) translate([-260, bump_y0, 120]) cube([40, bump_y1 - bump_y0, 60]);         // bumper bar (switches behind it)
+        color([0.1, 0.1, 0.1]) for (y = [-rail_gap/2 + 5, rail_gap/2 - 45]) translate([-225, y, beam_z - beam/2]) cube([230, 40, 30]); // arms from the frame front
+        color([0.1, 0.1, 0.1]) for (y = [-rail_gap/2 + 5, rail_gap/2 - 45]) translate([-245, y, 120]) cube([30, 40, beam_z - beam/2 - 90]); // drops to the bar
+        color([0.2, 0.6, 0.3]) for (s = [-1, 1]) translate([axle_x, s*(track/2 - wheel_w/2 - 30), wheel_d/2]) rotate([90, 0, 0]) cylinder(d = 70, h = 20, center = true); // encoders
+    }
+}
+
+module outrigger() { // side rail at the auger line + two cross members: carries the offset auger column, belts and motor
+    if (auger_y > 0) color(dark) {
+        translate([auger_x + 120, auger_y - beam/2, beam_z - beam/2]) tube(frame_len - auger_x - 120);
+        for (x = [auger_x + 120, frame_len - beam])
+            translate([x, -rail_gap/2, beam_z - beam/2]) tube_y(rail_gap/2 + auger_y + beam/2);
+    }
 }
 
 module drip_lateral() {
@@ -162,7 +207,7 @@ module drip_lateral() {
 
 module handlebar() {
     color(variant == "red" ? paint : dark) {
-        translate([post_x - 20, -20, beam_z]) cube([40, 40, post_h - beam_z]);
+        translate([post_x - 20, -20, beam_z]) tube_z(post_h - beam_z);
         if (variant == "red") {
             for (s = [-1, 1]) hull() {
                 translate([post_x, 0, post_h - 300]) sphere(d = 40);
@@ -235,9 +280,6 @@ module drive_train() {
     if (drive == "belt") {
         // motor on a rear bracket, shaft down, output pulley at belt1_z (or pulley_z for 1 stage)
         out_z = belt_stages == 2 ? belt1_z : pulley_z;
-        color(dark) translate([motor_x, 0, out_z + 20]) cylinder(d = motor_d, h = motor_l);
-        color(steel) translate([motor_x, 0, out_z - 10]) cylinder(d = motor_pulley_d, h = 20);
-        color(paint) translate([motor_x - 70, -70, beam_z + beam/2]) cube([140, 20, out_z + 20 - beam_z - beam/2]);
         if (belt_stages == 2) {
             // intermediate double pulley on a vertical shaft
             color(steel) translate([inter_x, 0, belt1_z - 20]) cylinder(d = 25, h = pulley_z - belt1_z + 40);
@@ -260,6 +302,15 @@ module drive_train() {
         } else {
             belt(auger_x, auger_pulley_d * 0.95, motor_x, motor_pulley_d, pulley_z);
         }
+    }
+}
+
+module auger_motor() { // 48 V BLDC auger motor on a rear bracket, shaft down, output pulley
+    out_z = belt_stages == 2 ? belt1_z : pulley_z;
+    if (drive == "belt") {
+        color(dark) translate([motor_x, 0, out_z + 20]) cylinder(d = motor_d, h = motor_l);
+        color(steel) translate([motor_x, 0, out_z - 10]) cylinder(d = motor_pulley_d, h = 20);
+        color(paint) translate([motor_x - 70, -70, beam_z + beam/2]) cube([140, 20, out_z + 20 - beam_z - beam/2]);
     }
 }
 
@@ -301,6 +352,32 @@ module rear_stand() {
     }
 }
 
-frame(); wheels(); rear_stand(); handlebar(); battery_box(); spacers(); panel();
-translate([0, auger_y, 0]) { auger_column(); shroud(); drive_train(); }
-outrigger(); lift_actuator(); drip_lateral();
+module pick(id) { if (part == "all" || part == id) children(); }
+
+module assembly() {
+    pick("frame") { frame(); rear_stand(); handlebar(); spacers(); panel(); }
+    pick("wheels") wheels();
+    pick("drive_motors") hub_motors();
+    pick("battery") battery_box();
+    pick("auger") translate([0, auger_y, 0]) { auger_column(); shroud(); }
+    pick("belt") translate([0, auger_y, 0]) drive_train();
+    pick("auger_motor") translate([0, auger_y, 0]) auger_motor();
+    pick("outrigger") outrigger();
+    pick("lift") lift_actuator();
+    pick("controller") controller();
+    if (view == "3d") pick("drip") drip_lateral();
+}
+
+// Derived dimensions for the blueprint and parts tools (parsed from the console).
+echo(str("RPDIM frame_len=", frame_len, " track=", track, " wheel_d=", wheel_d, " wheel_w=", wheel_w,
+         " axle_x=", axle_x, " auger_x=", auger_x, " auger_y=", auger_y, " auger_d=", auger_d,
+         " auger_pulley_d=", auger_pulley_d, " inter_x=", inter_x, " inter_big_d=", inter_big_d,
+         " inter_small_d=", inter_small_d, " motor_x=", motor_x, " motor_pulley_d=", motor_pulley_d,
+         " stage1=", stage1_ratio, " stage2=", stage2_ratio, " ratio=", belt_ratio,
+         " post_h=", post_h, " beam_z=", beam_z, " beam=", beam, " pulley_z=", pulley_z,
+         " lift_side=", lift_side, " cone_top_d=", cone_top_d, " pit_offset=", pit_offset));
+
+if (view == "top") projection() assembly();
+else if (view == "side") projection() rotate([-90, 0, 0]) assembly();          // looking along +Y: X right, Z up
+else if (view == "front") projection() rotate([-90, 0, 0]) rotate([0, 0, 90]) assembly(); // from the operator end: -Y right, Z up
+else assembly();

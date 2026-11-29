@@ -131,6 +131,20 @@ begin
       Check (Classify ((Open_Circuit (Profile (LFP_100Ah), 0), 0, 250),
                        Profile (LFP_100Ah).Lim) = Empty, "LFP empty at 0 %");
 
+      --  v0.3 cycle order: settle -> align -> lower -> drill -> lift -> ready -> next pit
+      A.Reset (W, Small);
+      A.Step (W, (Run => True, others => False));
+      Until_Phase (A.Aligning);
+      Check (W.Ph = A.Aligning and then W.Speed = 0 and then W.Lift > 0,
+             "aligns standing still with the auger up");
+      Until_Phase (A.Lowering, 1_000);
+      Check (W.Ph = A.Lowering and then W.Align_Um = 0, "aligned before lowering");
+      Until_Phase (A.Ready);
+      Check (W.Ph = A.Ready and then W.Rpm = 0 and then W.Lift = A.Lift_Clear_Mm
+             and then W.Done_Pits = 1, "ready check: auger up and stopped after one pit");
+      Until_Phase (A.Driving, 1_000);
+      Check (W.Ph = A.Driving, "drives on after the ready check");
+
       --  stop button while drilling: everything off, latched, resumes by lifting and redrilling
       A.Reset (W, Small);
       A.Step (W, (Run => True, others => False));
