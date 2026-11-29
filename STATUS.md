@@ -9,7 +9,7 @@
   - Fixes: lift actuator moved beside the auger column (230 mm off the axis, clear of cutter and shroud) in the sim and the SCAD; supervisor figure (hi-vis vest, hat, stop pendant, label "Supervisor (stop button)"); drip pipes bolder/darker with visible emitters and wet spots; drip toggle prominent and **on by default**; SCAD outrigger now a side rail carrying the whole auger line (motor no longer overhangs), front bumper reaches the frame, frame tubes hollow (mass calc).
 - Smoke: `software/test.sh` → `smoke: 46 ok`, 0 warnings. Browser: `tools/smoke_web.py` → 29 checks ok, 0 console errors.
 - Half acre (stand-in, est.): 3,969 pits, 6.06 h, 3.88 kWh on LFP 100 Ah; the align and ready checks add ~0.3 s per pit. Ada machine mass 95 kg (parts list: 94.4 kg without pack).
-- Test: TESTLINK
+- Test: <https://rawcdn.githack.com/RobertBoettcherSF/rainpocket/8b52fe15c3308d02368e255cc0ad3660b68a9d6a/docs/index.html> (stamp `v0.3 b20261129-1318 d15b0bf`) · live: <https://robertboettchersf.github.io/rainpocket/>
 - Next: Robert's review of the part data and drawings; measured dimensions to replace the estimates.
 
 
