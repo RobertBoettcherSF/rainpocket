@@ -16,6 +16,14 @@ show_panel   = false;     // optional cart-mounted PV panel
 show_spacers = true;      // sideways spacing rods
 swing_deg    = 0;         // auger swing-arm angle (0 = drilling position)
 
+// ---- v0.2 self-driving build (set autonomy = false for the v0.1 pushed cart) ----
+autonomy     = true;      // hub-motor wheels + electric lift actuator (manual seesaw kept as fallback)
+lateral_spacing = 1000;   // [800:1500] drip lateral spacing = wheel track: the cart straddles one lateral
+show_drip    = true;      // draw the drip lateral the cart straddles (pits drilled beside it)
+pit_offset   = 350;       // auger centre to lateral (clearance 100 mm + pit radius + margin)
+battery      = "lfp";     // ["lfp":one 48 V LiFePO4 swap pack, "car4":4 x 12 V car batteries in series]
+hub_d        = 180;       // hub-motor can diameter (inside the rim)
+
 /* [Frame - estimated] */
 frame_len    = 1350;  // overall beam length
 beam         = 50;    // square tube size
@@ -28,7 +36,7 @@ wheel_d      = 400;   // pneumatic tyre outside diameter
 wheel_w      = 95;
 rim_d        = 220;
 axle_x       = 820;   // axle position from front
-track        = 560;   // wheel centre-to-centre
+track        = autonomy ? lateral_spacing : 560;   // wheel centre-to-centre (v0.2: = lateral spacing)
 
 /* [Auger column - estimated] */
 auger_x        = 230;   // auger axis from front
@@ -118,7 +126,38 @@ module wheel() {
 }
 
 module wheels() {
-    for (s = [-1, 1]) translate([axle_x, s*track/2, wheel_d/2]) wheel();
+    for (s = [-1, 1]) translate([axle_x, s*track/2, wheel_d/2]) {
+        wheel();
+        if (autonomy) color([0.25, 0.25, 0.28]) rotate([90, 0, 0]) cylinder(d = hub_d, h = wheel_w + 10, center = true); // hub motor
+    }
+}
+
+auger_y = (autonomy && show_drip) ? pit_offset : 0; // auger column sits beside the lateral
+
+module lift_actuator() { // 48 V linear actuator from a frame post to the swing arm (seesaw kept for manual use)
+    if (autonomy) translate([0, auger_y, 0]) {
+        color(paint) translate([swing_pivot_x + 130, -20, beam_z]) cube([40, 40, 420]);
+        color(dark) hull() {
+            translate([swing_pivot_x + 150, 0, beam_z + 400]) sphere(d = 50);
+            translate([auger_x + 110, 0, beam_z + 230]) sphere(d = 50);
+        }
+        color(steel) hull() {
+            translate([auger_x + 110, 0, beam_z + 230]) sphere(d = 22);
+            translate([auger_x + 60, 0, beam_z + 60]) sphere(d = 22);
+        }
+    }
+}
+
+module outrigger() { // cross member carrying the offset auger column
+    if (auger_y > 0) color(dark) translate([auger_x + 120, -rail_gap/2, beam_z - beam/2]) cube([beam, rail_gap/2 + auger_y + 60, beam]);
+}
+
+module drip_lateral() {
+    if (autonomy && show_drip) {
+        color([0.05, 0.05, 0.05]) translate([-600, 0, 8]) rotate([0, 90, 0]) cylinder(d = 16, h = frame_len + 1400);
+        color([0.1, 0.5, 0.9]) for (x = [-600 : 300 : frame_len + 800]) translate([x, 0, 8]) sphere(d = 22); // emitters
+        color([0.35, 0.22, 0.12]) for (x = [auger_x - 1400, auger_x - 700]) translate([x, auger_y, -1]) cylinder(d = auger_d, h = 3); // next pits on the grid, beside the lateral
+    }
 }
 
 module handlebar() {
@@ -227,12 +266,20 @@ module drive_train() {
 batt_z = (drive == "belt" && belt_stages == 2) ? belt1_z + 25 : beam_z + beam/2; // shelf above stage-1 belt
 module battery_box() {
     color(paint) for (x = [-1, 1]) translate([batt_x + x*(batt_l/2 - 15) - 15, -batt_w/2, beam_z + beam/2]) cube([30, batt_w, batt_z - beam_z - beam/2]);
+    if (autonomy && battery == "car4") { // tray with 4 x 12 V 60 Ah car batteries (2 x 2), ~64 kg
+        color(steel) translate([batt_x - 260, -200, batt_z]) cube([520, 400, 8]);
+        color([0.15, 0.15, 0.15]) for (i = [0, 1], j = [0, 1]) translate([batt_x - 250 + i*255, -190 + j*195, batt_z + 8]) cube([240, 175, 190]);
+    } else if (autonomy) { // one 48 V 100 Ah LiFePO4 swap pack on rails, ~45 kg, two handles
+        color(steel) translate([batt_x - 230, -180, batt_z]) cube([460, 360, 8]);
+        color([0.2, 0.35, 0.2]) translate([batt_x - 220, -165, batt_z + 8]) cube([440, 330, 210]);
+        color(steel) for (x = [-1, 1]) translate([batt_x + x*150 - 10, -60, batt_z + 218]) cube([20, 120, 30]);
+    } else
     color([0.2, 0.35, 0.2]) translate([batt_x - batt_l/2, -batt_w/2, batt_z]) cube([batt_l, batt_w, batt_h]);
     color([0.9, 0.9, 0.9]) translate([batt_x - 40, -batt_w/2 - 1, batt_z + batt_h - 50]) cube([80, 2, 30]); // label / handle
 }
 
 module spacers() {
-    if (show_spacers) color(paint) for (s = [-1, 1]) {
+    if (show_spacers && !autonomy) color(paint) for (s = [-1, 1]) {
         translate([auger_x + 40, s*(rail_gap/2 + beam/2), beam_z]) rotate([s*-90, 0, 0]) cylinder(d = 10, h = 600);
         translate([auger_x + 40, s*(rail_gap/2 + beam/2 + 600), 0]) cylinder(d = 10, h = beam_z);
     }
@@ -254,4 +301,6 @@ module rear_stand() {
     }
 }
 
-frame(); wheels(); rear_stand(); handlebar(); auger_column(); shroud(); drive_train(); battery_box(); spacers(); panel();
+frame(); wheels(); rear_stand(); handlebar(); battery_box(); spacers(); panel();
+translate([0, auger_y, 0]) { auger_column(); shroud(); drive_train(); }
+outrigger(); lift_actuator(); drip_lateral();

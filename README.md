@@ -1,20 +1,26 @@
 # RainPocket
 
-An open, **solar-electric, lighter** machine for drilling **zaï planting pits**: small basins that catch rainwater and compost so millet, sorghum or maize survive dry spells in the Sahel. It is an independent redesign whose ideas are inspired by [Practica's Zainer (reference design)](https://www.practica.org/our-innovations/zainer/), a 5 hp petrol auger on a two-wheeled cart. RainPocket swaps the petrol engine for a battery-electric drive charged by the sun, and aims to cut weight.
+An open, **solar-electric, lighter** machine for drilling **zaï planting pits**: small basins that catch rainwater and compost so millet, sorghum or maize survive dry spells in the Sahel. It is an independent redesign whose ideas are inspired by [Practica's Zainer (reference design)](https://www.practica.org/our-innovations/zainer/), a 5 hp petrol auger on a two-wheeled cart. RainPocket swaps the petrol engine for a battery-electric drive, aims to cut weight, and since v0.2 **drives itself from pit to pit**: two hub motors drive it along the pit grid, an electric lift lowers the auger, it drills, lifts and moves on, while the operator walks alongside as a supervisor with a stop button.
 
-- Status: **v0.1 scaffold** — specs, energy budget, plan, first parametric cart model, Ada controller core + simulator. See [STATUS.md](STATUS.md).
+**Live 3D simulation:** <https://robertboettchersf.github.io/rainpocket/> (the Ada core, compiled to WebAssembly, drives every number and every move; three.js draws it).
+
+- Status: **v0.2 self-driving simulation** — autonomy cycle, drive and battery models, drip-line keep-out, live 3D page. See [STATUS.md](STATUS.md).
 - Spec sheet (every figure with its source; unknowns marked TBD): [docs/SPEC.md](docs/SPEC.md)
 - Energy budget (estimates labelled): [docs/ENERGY.md](docs/ENERGY.md)
 - Drivetrain and reference design evolution: [docs/MECHANICS.md](docs/MECHANICS.md)
 - Plan (phases 0–7): [docs/PLAN.md](docs/PLAN.md) · Open questions: [docs/QUESTIONS.md](docs/QUESTIONS.md)
 
-## Solar approach
+## Self-driving cycle (v0.2)
 
-Drilling 15,000–30,000 pits per hectare needs more energy per day than a panel on the cart can collect (see ENERGY.md). So the baseline is:
+drive → slow approach → stop on the pit (wheel encoders) → lower auger (electric lift; manual seesaw kept as fallback) → drill → lift → drive. Safety layers, highest first: STOP button / dead-man (latched until Reset), bumper or obstacle (wait, then carry on), stall → reverse → retry, limp mode, low battery → drive back to the swap point. With **drip irrigation** the cart straddles one lateral (track width = lateral spacing, 0.8–1.5 m) and drills one row beside it; pits that would come too close to a pipe (the header) are refused, never drilled.
 
-1. **Charging station** at the cooperative or service provider: a fixed PV array (about 1–3 kWp, estimate) with an MPPT charger.
-2. **Swappable LiFePO4 packs** (48 V class) carried on the cart where the petrol engine sat; one charges while another drills.
-3. **Optional cart panel** for top-up and shade; not sized to run the machine alone.
+## Power
+
+- **48 V LiFePO4 swap packs**: 100 Ah (≈ 5.1 kWh, ≈ 4.35 kWh usable at 85 %) or 50 Ah. 
+- **Fallback**: 4 × 12 V 60 Ah car batteries in series, used to 50 % (≈ 1.44 kWh), heavier.
+- The simulation assumes packs start charged and counts swaps. A **solar charging station** is a future item (docs/PLAN.md).
+
+Half acre (2023 m², 0.7 m spacing, crusted soil, stand-in model): about **3,970 pits in 5.7 h on one 100 Ah pack (≈ 3.8 kWh, ≈ 0.97 Wh per pit)**; 2 swaps with car batteries. Full table in [docs/ENERGY.md](docs/ENERGY.md).
 
 ## Design rules
 
@@ -24,7 +30,7 @@ The machine must stay **field-repairable**, like the reference design (praised b
 - a plain mechanical belt drive by default;
 - no phone or app needed to operate;
 - a fault-tolerant **limp mode** (low battery or a sensor fault: drill slower, never silently stop working without telling the operator);
-- dead-man handle: let go and the auger stops.
+- dead-man handle / STOP button: let go or press and the machine stops.
 
 ## Scope
 
@@ -41,22 +47,32 @@ cd software
 ./test.sh
 ```
 
-Expected output: `smoke: 20 ok`, then the stand-in simulator summary. The native build alone is `gprbuild -P rainpocket.gpr` in `software/`.
+Expected output: `smoke: 42 ok`, then the stand-in simulator summary (drill-only Wh per pit and the half-acre table). The native build alone is `gprbuild -P rainpocket.gpr` in `software/`.
+
+Live page (AdaWebPack 24 at `~/toolchains/adawebpack-24` and `wasm-ld`; Python 3 for embedding):
+
+```
+./build.sh                      # -> docs/index.html + docs/version.txt
+python3 tools/smoke_web.py      # optional headless browser check (needs Playwright)
+```
+
+Open `docs/index.html` through any web server (e.g. `python3 -m http.server -d docs`).
 
 Cart model (OpenSCAD 2021.01 or later):
 
 ```
 cd hardware
-openscad -o preview.png --imgsize=1400,900 --viewall --autocenter --camera=0,0,0,62,0,215,0 rainpocket_cart.scad
+openscad -o preview.png --imgsize=1200,800 --camera=550,150,250,60,0,35,5200 rainpocket_cart.scad
 ```
 
-Previews: `preview.png`, `preview-drivetrain.png` (two-stage belt close-up), `preview-red-direct-panel.png`. Variants: `-D belt_stages=1`, `-D 'variant="red"'` (pillow-block column, oval shroud, V handlebars), `-D 'drive="direct"'` (geared motor on the auger), `-D show_panel=true`.
+Previews: `preview.png` (v0.2: hub motors, lift actuator, LFP pack, straddling a drip lateral), `preview-car-batteries.png` (`-D 'battery="car4"' -D lateral_spacing=1500`), and the v0.1 cart (`-D autonomy=false`): `preview-drivetrain.png` (two-stage belt close-up), `preview-red-direct-panel.png`. Variants: `-D belt_stages=1`, `-D 'variant="red"'` (pillow-block column, oval shroud, V handlebars), `-D 'drive="direct"'` (geared motor on the auger), `-D show_panel=true`.
 
 ## Layout
 
-- `docs/` — spec, energy, mechanics, plan, questions, web-safe checklist.
+- `docs/` — spec, energy, mechanics, plan, questions, web-safe checklist, and the built live page (`index.html`, `version.txt`, `vendor/` three.js r160, MIT).
+- `web/template.html` — page source; `build.sh` embeds the WebAssembly into it. `tools/` — embed script and browser smoke test.
 - `hardware/` — `rainpocket_cart.scad` (all dimensions are named parameters, all estimated) and preview PNGs.
-- `software/src/` — Ada core (web-safe subset): `Rainpocket.Types`, `Rainpocket.Battery`, `Rainpocket.Motor_Control`.
+- `software/src/` — Ada core (web-safe subset): `Rainpocket.Types`, `Rainpocket.Battery` (protection + pack chemistry profiles), `Rainpocket.Motor_Control`, `Rainpocket.Drive` (soil, drive and auger power), `Rainpocket.Field` (pit grid, drip laterals, keep-out), `Rainpocket.Autonomy` (self-driving cycle and safety layers), `Rainpocket.Api` (integer-only WebAssembly exports).
 - `software/sim/` — host simulator with a stand-in soil/motor model (not measured data).
 - `software/tests/` — smoke test.
 

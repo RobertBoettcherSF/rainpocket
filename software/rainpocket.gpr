@@ -10,6 +10,7 @@ project Rainpocket is
    for Object_Dir use "obj";
    for Exec_Dir use "bin";
    for Main use ("rainpocket_sim.adb", "smoke.adb");
+   for Excluded_Source_Files use ();
 
    Common := ("-gnat2022", "-gnata", "-gnatwa", "-gnatVa", "-g");
 

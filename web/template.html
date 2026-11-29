@@ -1,0 +1,510 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RainPocket — live simulation</title>
+<style>
+  :root { --bg:#f3ead7; --ink:#2b2118; --panel:rgba(255,250,240,.93); --accent:#e8701a; --ok:#2f7d32; --warn:#c77700; --bad:#b3261e; }
+  html,body { margin:0; height:100%; background:var(--bg); color:var(--ink); font:14px/1.35 system-ui, sans-serif; overflow:hidden; }
+  #view { position:fixed; inset:0; }
+  .panel { position:fixed; background:var(--panel); border-radius:10px; box-shadow:0 2px 10px rgba(0,0,0,.18); padding:10px 12px; }
+  #hud { top:10px; left:10px; width:300px; max-height:calc(100% - 40px); overflow:auto; }
+  #ctl { top:10px; right:10px; width:290px; max-height:calc(100% - 40px); overflow:auto; }
+  h1 { font-size:17px; margin:0 0 2px; } h1 small { font-weight:400; font-size:11px; opacity:.7; }
+  .sub { font-size:11px; opacity:.75; margin-bottom:6px; }
+  table { width:100%; border-collapse:collapse; font-variant-numeric:tabular-nums; }
+  td { padding:1px 0; } td.v { text-align:right; font-weight:600; }
+  .phase { font-size:18px; font-weight:700; color:var(--accent); }
+  .bar { height:8px; background:#ddd; border-radius:4px; overflow:hidden; margin:2px 0 6px; }
+  .bar > div { height:100%; background:var(--ok); width:0; transition:width .2s; }
+  label { display:block; margin:5px 0 1px; font-size:12px; }
+  select, input[type=range] { width:100%; }
+  .row { display:flex; gap:6px; flex-wrap:wrap; margin:6px 0; }
+  button { flex:1; min-width:60px; padding:6px 8px; border:1px solid #b9a98e; background:#fffaf0; border-radius:6px; cursor:pointer; font:inherit; }
+  button.on { background:var(--accent); color:#fff; border-color:var(--accent); }
+  button.stop { background:var(--bad); color:#fff; border-color:var(--bad); font-weight:700; }
+  button.stop.on { background:#6d0f0a; }
+  .flags button { flex:0; min-width:34px; padding:3px 6px; }
+  #stamp { position:fixed; bottom:4px; left:10px; font-size:11px; opacity:.75; }
+  #banner { position:fixed; top:0; left:50%; transform:translateX(-50%); background:var(--warn); color:#fff; padding:6px 12px; border-radius:0 0 8px 8px; display:none; z-index:9; }
+  #err { position:fixed; bottom:24px; left:10px; right:10px; background:var(--bad); color:#fff; padding:6px 10px; border-radius:6px; display:none; white-space:pre-wrap; font-size:12px; }
+  .note { font-size:11px; opacity:.75; margin-top:6px; }
+  .warn { color:var(--warn); } .bad { color:var(--bad); }
+  @media (max-width: 760px) { #hud { width:46%; font-size:12px; } #ctl { width:46%; font-size:12px; } }
+</style>
+<script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js" } }</script>
+</head>
+<body>
+<div id="view"></div>
+<div id="banner"></div>
+<div id="hud" class="panel">
+  <h1>RainPocket <small data-t="live">live simulation</small></h1>
+  <div class="sub" data-t="tagline">Self-driving solar-electric zaï pit drill. Ada core (WebAssembly) drives every number.</div>
+  <div class="phase" id="phase">—</div>
+  <table>
+    <tr><td data-t="speed">Speed</td><td class="v" id="h_speed"></td></tr>
+    <tr><td data-t="rpm">Auger rpm</td><td class="v" id="h_rpm"></td></tr>
+    <tr><td data-t="torque">Auger torque</td><td class="v" id="h_torque"></td></tr>
+    <tr><td data-t="depth">Depth / lift</td><td class="v" id="h_depth"></td></tr>
+    <tr><td data-t="power">Motor power</td><td class="v" id="h_power"></td></tr>
+    <tr><td data-t="volts">Pack voltage / current</td><td class="v" id="h_volts"></td></tr>
+  </table>
+  <div style="margin-top:6px"><span data-t="soc">Battery (usable)</span> <b id="h_soc"></b></div>
+  <div class="bar"><div id="b_soc"></div></div>
+  <table>
+    <tr><td data-t="packwh">Pack energy left</td><td class="v" id="h_packwh"></td></tr>
+    <tr><td data-t="whpit">Wh per pit</td><td class="v" id="h_whpit"></td></tr>
+    <tr><td data-t="pph">Pits per hour</td><td class="v" id="h_pph"></td></tr>
+    <tr><td data-t="energy">Energy drill / drive / aux</td><td class="v" id="h_energy"></td></tr>
+    <tr><td data-t="total">Energy used</td><td class="v" id="h_total"></td></tr>
+  </table>
+  <div style="margin-top:6px"><span data-t="progress">Field progress</span> <b id="h_prog"></b></div>
+  <div class="bar"><div id="b_prog" style="background:var(--accent)"></div></div>
+  <table>
+    <tr><td data-t="pits">Pits drilled / refused / total</td><td class="v" id="h_pits"></td></tr>
+    <tr><td data-t="elapsed">Sim time elapsed</td><td class="v" id="h_time"></td></tr>
+    <tr><td data-t="remaining">Time remaining (est.)</td><td class="v" id="h_eta"></td></tr>
+    <tr><td data-t="swaps">Pack swaps done / still needed</td><td class="v" id="h_swaps"></td></tr>
+    <tr><td data-t="reversals">Stall reversals (stones)</td><td class="v" id="h_rev"></td></tr>
+    <tr><td data-t="mass">Machine mass incl. pack</td><td class="v" id="h_mass"></td></tr>
+  </table>
+  <div class="note" data-t="disclaimer">Stand-in soil, motor and battery model: estimates, not measurements (docs/ENERGY.md). Packs start fully charged.</div>
+</div>
+<div id="ctl" class="panel">
+  <div class="row flags" id="flags"></div>
+  <div class="row">
+    <button id="play" data-t="play">Play</button>
+    <button id="restart" data-t="restart">Restart</button>
+  </div>
+  <label><span data-t="simspeed">Simulation speed</span>: <b id="speedv"></b></label>
+  <input type="range" id="speed" min="0" max="7" step="1" value="2">
+  <div class="row">
+    <button id="stop" class="stop" data-t="stopbtn">STOP</button>
+    <button id="reset" data-t="resetbtn">Reset</button>
+    <button id="bumper" data-t="bumperbtn">Obstacle</button>
+  </div>
+  <label data-t="field">Field size</label>
+  <select id="area"></select>
+  <label data-t="soil">Soil</label>
+  <select id="soil"></select>
+  <label><span data-t="spacing">Pit spacing</span>: <b id="spacingv"></b></label>
+  <input type="range" id="spacing" min="500" max="1000" step="50" value="700">
+  <label data-t="pack">Battery</label>
+  <select id="pack"></select>
+  <label><input type="checkbox" id="drip"> <span data-t="drip">Drip irrigation lines (machine straddles a lateral)</span></label>
+  <label data-t="lateral">Lateral spacing (= track width)</label>
+  <select id="lateral"></select>
+  <div class="row">
+    <button id="cam" data-t="cam">Camera: follow</button>
+    <button id="sound" data-t="soundon">Sound on</button>
+  </div>
+  <div class="row">
+    <button id="debug" data-t="debug">Debug report (F9)</button>
+  </div>
+  <div class="note" data-t="help">Changing a setting restarts the field. STOP latches until Reset; Obstacle holds the bumper while pressed.</div>
+</div>
+<div id="err"></div>
+<div id="stamp">__STAMP__</div>
+<script>const WASM_B64 = "__WASM_BASE64__"; const STAMP = "__STAMP__";</script>
+<script type="module">
+import * as THREE from "three";
+import { OrbitControls } from "./vendor/OrbitControls.js";
+
+// ---------- errors, crash notice, report (D-009) ----------
+const errors = [];
+const showErr = (m) => { const e = document.getElementById("err"); e.textContent = m; e.style.display = "block"; };
+window.addEventListener("error", (e) => { errors.push({ kind: "error", message: String(e.message), file: e.filename, line: e.lineno }); showErr(e.message); });
+window.addEventListener("unhandledrejection", (e) => { errors.push({ kind: "rejection", message: String(e.reason) }); showErr(String(e.reason)); });
+const CRASH_KEY = "rainpocket-crash";
+try { const c = localStorage.getItem(CRASH_KEY); if (c) { showErr("Last session ended with an error: " + c); localStorage.removeItem(CRASH_KEY); } } catch (_) {}
+
+// ---------- i18n (D-025) ----------
+const T = {
+  en: { live:"live simulation", tagline:"Self-driving solar-electric zaï pit drill. Ada core (WebAssembly) drives every number.",
+    speed:"Speed", rpm:"Auger rpm", torque:"Auger torque", depth:"Depth / lift", power:"Motor power", volts:"Pack voltage / current",
+    soc:"Battery (usable)", packwh:"Pack energy left", whpit:"Wh per pit", pph:"Pits per hour", energy:"Energy drill / drive / aux", total:"Energy used",
+    progress:"Field progress", pits:"Pits drilled / refused / total", elapsed:"Sim time elapsed", remaining:"Time remaining (est.)",
+    swaps:"Pack swaps done / still needed", reversals:"Stall reversals (stones)", mass:"Machine mass incl. pack",
+    disclaimer:"Stand-in soil, motor and battery model: estimates, not measurements (docs/ENERGY.md). Packs start fully charged.",
+    play:"Play", pause:"Pause", restart:"Restart", simspeed:"Simulation speed", stopbtn:"STOP", resetbtn:"Reset", bumperbtn:"Obstacle",
+    field:"Field size", soil:"Soil", spacing:"Pit spacing", pack:"Battery", drip:"Drip irrigation lines (machine straddles a lateral)",
+    lateral:"Lateral spacing (= track width)", cam:"Camera: follow", camO:"Camera: overview", soundon:"Sound on", soundoff:"Sound off",
+    debug:"Debug report (F9)", help:"Changing a setting restarts the field. STOP latches until Reset; Obstacle holds the bumper while pressed.",
+    limp:"limp mode", newver:"A newer version is available — reload",
+    phases:["Waiting","Driving","Slow approach","Stopped on pit","Lowering auger","Drilling","Lifting auger","Turning to next row","Low battery: returning","Swapping pack","Back to work","STOP pressed","Obstacle — bumper","Fault","Field done"],
+    areas:["Demo plot 0.03 ha","Half acre 0.2 ha (typical farmer)","0.5 ha","1 ha"], soils:["Sandy","Crusted (Sahel)","Hard laterite"],
+    packs:["LiFePO4 48 V 100 Ah (5.1 kWh)","LiFePO4 48 V 50 Ah (2.6 kWh)","4 × 12 V car batteries 60 Ah (50 % DoD)"] },
+  de: { live:"Live-Simulation", tagline:"Selbstfahrender solar-elektrischer Zaï-Pflanzlochbohrer. Der Ada-Kern (WebAssembly) liefert jede Zahl.",
+    speed:"Geschwindigkeit", rpm:"Bohrer U/min", torque:"Bohrer-Drehmoment", depth:"Tiefe / Hub", power:"Motorleistung", volts:"Akkuspannung / Strom",
+    soc:"Akku (nutzbar)", packwh:"Restenergie Akku", whpit:"Wh pro Loch", pph:"Löcher pro Stunde", energy:"Energie Bohren / Fahren / Rest", total:"Energie gesamt",
+    progress:"Feldfortschritt", pits:"Löcher gebohrt / verweigert / gesamt", elapsed:"Simulierte Zeit", remaining:"Restzeit (geschätzt)",
+    swaps:"Akkuwechsel erledigt / noch nötig", reversals:"Blockier-Umkehrungen (Steine)", mass:"Masse inkl. Akku",
+    disclaimer:"Ersatzmodell für Boden, Motor und Akku: Schätzungen, keine Messungen (docs/ENERGY.md). Akkus starten voll geladen.",
+    play:"Start", pause:"Pause", restart:"Neu starten", simspeed:"Simulationstempo", stopbtn:"STOPP", resetbtn:"Quittieren", bumperbtn:"Hindernis",
+    field:"Feldgröße", soil:"Boden", spacing:"Lochabstand", pack:"Akku", drip:"Tropfbewässerung (Maschine überspannt einen Schlauch)",
+    lateral:"Schlauchabstand (= Spurweite)", cam:"Kamera: folgen", camO:"Kamera: Übersicht", soundon:"Ton an", soundoff:"Ton aus",
+    debug:"Debug-Bericht (F9)", help:"Eine Einstellung ändern startet das Feld neu. STOPP bleibt bis Quittieren; Hindernis hält den Stoßfänger gedrückt.",
+    limp:"Notbetrieb", newver:"Neue Version verfügbar — neu laden",
+    phases:["Wartet","Fährt","Langsame Annäherung","Steht am Loch","Bohrer senken","Bohrt","Bohrer heben","Wendet zur nächsten Reihe","Akku leer: fährt zurück","Akkuwechsel","Zurück zur Arbeit","STOPP gedrückt","Hindernis — Stoßfänger","Fehler","Feld fertig"],
+    areas:["Demo 0,03 ha","Halber Acre 0,2 ha (typischer Hof)","0,5 ha","1 ha"], soils:["Sandig","Verkrustet (Sahel)","Harter Laterit"],
+    packs:["LiFePO4 48 V 100 Ah (5,1 kWh)","LiFePO4 48 V 50 Ah (2,6 kWh)","4 × 12-V-Autobatterien 60 Ah (50 % Entladetiefe)"] },
+  es: { live:"simulación en vivo", tagline:"Perforadora autónoma solar-eléctrica de hoyos zaï. El núcleo Ada (WebAssembly) calcula cada cifra.",
+    speed:"Velocidad", rpm:"rpm de la barrena", torque:"Par de la barrena", depth:"Profundidad / elevación", power:"Potencia del motor", volts:"Tensión / corriente",
+    soc:"Batería (útil)", packwh:"Energía restante", whpit:"Wh por hoyo", pph:"Hoyos por hora", energy:"Energía perforar / avanzar / aux", total:"Energía usada",
+    progress:"Avance del campo", pits:"Hoyos hechos / rechazados / total", elapsed:"Tiempo simulado", remaining:"Tiempo restante (est.)",
+    swaps:"Cambios de batería hechos / pendientes", reversals:"Inversiones por bloqueo (piedras)", mass:"Masa con batería",
+    disclaimer:"Modelo provisional de suelo, motor y batería: estimaciones, no mediciones (docs/ENERGY.md). Las baterías empiezan cargadas.",
+    play:"Iniciar", pause:"Pausa", restart:"Reiniciar", simspeed:"Velocidad de simulación", stopbtn:"PARAR", resetbtn:"Rearmar", bumperbtn:"Obstáculo",
+    field:"Tamaño del campo", soil:"Suelo", spacing:"Distancia entre hoyos", pack:"Batería", drip:"Riego por goteo (la máquina pasa sobre un lateral)",
+    lateral:"Separación de laterales (= vía)", cam:"Cámara: seguir", camO:"Cámara: vista general", soundon:"Sonido sí", soundoff:"Sonido no",
+    debug:"Informe de depuración (F9)", help:"Cambiar un ajuste reinicia el campo. PARAR queda activo hasta Rearmar; Obstáculo mantiene el parachoques pulsado.",
+    limp:"modo reducido", newver:"Hay una versión nueva — recargar",
+    phases:["Esperando","Avanzando","Aproximación lenta","Parada en el hoyo","Bajando barrena","Perforando","Subiendo barrena","Girando a la fila siguiente","Batería baja: volviendo","Cambio de batería","Volviendo al trabajo","PARADA pulsada","Obstáculo — parachoques","Fallo","Campo terminado"],
+    areas:["Parcela demo 0,03 ha","Medio acre 0,2 ha (agricultor típico)","0,5 ha","1 ha"], soils:["Arenoso","Encostrado (Sahel)","Laterita dura"],
+    packs:["LiFePO4 48 V 100 Ah (5,1 kWh)","LiFePO4 48 V 50 Ah (2,6 kWh)","4 baterías de coche 12 V 60 Ah (50 % DoD)"] },
+  fr: { live:"simulation en direct", tagline:"Foreuse autonome solaire-électrique de poquets zaï. Le cœur Ada (WebAssembly) calcule chaque valeur.",
+    speed:"Vitesse", rpm:"Tarière tr/min", torque:"Couple de la tarière", depth:"Profondeur / levée", power:"Puissance moteur", volts:"Tension / courant",
+    soc:"Batterie (utile)", packwh:"Énergie restante", whpit:"Wh par poquet", pph:"Poquets par heure", energy:"Énergie forage / roulage / aux", total:"Énergie consommée",
+    progress:"Avancement du champ", pits:"Poquets faits / refusés / total", elapsed:"Temps simulé", remaining:"Temps restant (est.)",
+    swaps:"Échanges de batterie faits / restants", reversals:"Inversions sur blocage (pierres)", mass:"Masse avec batterie",
+    disclaimer:"Modèle provisoire du sol, du moteur et de la batterie : estimations, pas des mesures (docs/ENERGY.md). Batteries pleines au départ.",
+    play:"Lancer", pause:"Pause", restart:"Recommencer", simspeed:"Vitesse de simulation", stopbtn:"ARRÊT", resetbtn:"Réarmer", bumperbtn:"Obstacle",
+    field:"Taille du champ", soil:"Sol", spacing:"Écart entre poquets", pack:"Batterie", drip:"Goutte-à-goutte (la machine enjambe une rampe)",
+    lateral:"Écart des rampes (= voie)", cam:"Caméra : suivre", camO:"Caméra : vue d’ensemble", soundon:"Son activé", soundoff:"Son coupé",
+    debug:"Rapport de débogage (F9)", help:"Changer un réglage relance le champ. ARRÊT reste actif jusqu’à Réarmer ; Obstacle maintient le pare-chocs.",
+    limp:"mode dégradé", newver:"Nouvelle version disponible — recharger",
+    phases:["En attente","Roule","Approche lente","Arrêtée au poquet","Descente tarière","Forage","Remontée tarière","Demi-tour vers la rangée suivante","Batterie faible : retour","Échange de batterie","Retour au travail","ARRÊT pressé","Obstacle — pare-chocs","Défaut","Champ terminé"],
+    areas:["Parcelle démo 0,03 ha","Demi-acre 0,2 ha (exploitation type)","0,5 ha","1 ha"], soils:["Sableux","Encroûté (Sahel)","Latérite dure"],
+    packs:["LiFePO4 48 V 100 Ah (5,1 kWh)","LiFePO4 48 V 50 Ah (2,6 kWh)","4 batteries auto 12 V 60 Ah (50 % DoD)"] },
+};
+let lang = (new URLSearchParams(location.search).get("lang")) || (localStorage.getItem("rp-lang")) || "en";
+if (!T[lang]) lang = "en";
+const t = (k) => T[lang][k] ?? T.en[k];
+const FLAGS = { en:"🇬🇧", de:"🇩🇪", es:"🇪🇸", fr:"🇫🇷" };
+const flagsDiv = document.getElementById("flags");
+for (const l of Object.keys(FLAGS)) { const b = document.createElement("button"); b.textContent = FLAGS[l]; b.title = l; b.onclick = () => { lang = l; localStorage.setItem("rp-lang", l); applyLang(); }; flagsDiv.append(b); }
+
+// ---------- settings ----------
+const AREAS = [300, 2023, 5000, 10000];
+const LATERALS = [800, 1000, 1200, 1500];
+const SPEEDS = [1, 2, 5, 10, 30, 100, 300, 1000];
+const els = Object.fromEntries(["area","soil","spacing","pack","drip","lateral","speed","play","restart","stop","reset","bumper","cam","sound","debug"].map((k) => [k, document.getElementById(k)]));
+function fillSelect(sel, labels, values, keep) { const v = keep ?? sel.value; sel.innerHTML = ""; labels.forEach((l, i) => { const o = document.createElement("option"); o.value = values[i]; o.textContent = l; sel.append(o); }); if (v !== "") sel.value = v; }
+const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+let soundOn = localStorage.getItem("rp-sound") !== "off";
+let playing = !reduced, follow = true;
+function applyLang() {
+  document.documentElement.lang = lang === "en" ? "en-GB" : lang;
+  document.querySelectorAll("[data-t]").forEach((e) => { e.textContent = t(e.dataset.t); });
+  fillSelect(els.area, t("areas"), AREAS, els.area.value || "2023");
+  fillSelect(els.soil, t("soils"), [0,1,2], els.soil.value || "1");
+  fillSelect(els.pack, t("packs"), [0,1,2], els.pack.value || "0");
+  fillSelect(els.lateral, LATERALS.map((m) => (m/1000).toFixed(1) + " m"), LATERALS, els.lateral.value || "1000");
+  els.play.textContent = playing ? t("pause") : t("play");
+  els.cam.textContent = follow ? t("cam") : t("camO");
+  els.sound.textContent = soundOn ? t("soundon") : t("soundoff");
+}
+
+// ---------- Ada / WebAssembly ----------
+let ada = null;
+async function loadAda() {
+  const bytes = Uint8Array.from(atob(WASM_B64), (c) => c.charCodeAt(0));
+  const { instance } = await WebAssembly.instantiate(bytes, { env: {
+    __gnat_put_exception(addr, len, line) {
+      const msg = new TextDecoder().decode(new Uint8Array(ada.memory.buffer, addr, len));
+      errors.push({ kind: "ada_last_chance", message: msg, line }); showErr("Ada: " + msg + " line " + line);
+      try { localStorage.setItem(CRASH_KEY, msg); } catch (_) {}
+    } } });
+  ada = instance.exports;
+  ada.rp_init();
+}
+const K = { phase:0, x:1, y:2, heading:3, speed:4, lift:5, depth:6, rpm:7, torque:8, power:9, current:10, left:11, packwh:12, usable:13,
+  total:14, drill:15, drive:16, aux:17, time:18, work:19, done:20, refused:21, count:22, cols:23, rows:24, side:25, target:26,
+  laterals:27, header:28, swaps:29, reversals:30, limp:31, batt:32, whpit:33, pph:34, eta:35, swapsNeeded:36, mass:37, offset:38,
+  depthCap:39, swapX:40, swapY:41, swapS:42, lateral:43, drip:44, mode:45, packMass:46, clearance:47, pitD:48, volts:49 };
+const G = (k) => ada.rp_get(K[k]);
+
+// ---------- three.js scene ----------
+const view = document.getElementById("view");
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+view.append(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xcfe3f0);
+scene.fog = new THREE.Fog(0xcfe3f0, 60, 260);
+const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 1000);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true; controls.maxPolarAngle = Math.PI * 0.48;
+scene.add(new THREE.HemisphereLight(0xffffff, 0x9a7b4f, 0.9));
+const sun = new THREE.DirectionalLight(0xfff2d8, 1.6);
+sun.position.set(-20, 40, -10); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -8, right: 8, top: 8, bottom: -8, near: 1, far: 100 });
+scene.add(sun, sun.target);
+function resize() { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
+addEventListener("resize", resize); resize();
+
+const M = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.85, ...o });
+const mats = { soil: M(0xc9a46b), field: M(0xbf955c), pit: M(0x5a3d22), spoil: M(0xd8b47a), refused: M(0xb3261e), pending: M(0xa88250),
+  steel: M(0x2b2b2e, { metalness: 0.4, roughness: 0.5 }), orange: M(0xe8701a), tyre: M(0x1c1c1c), hub: M(0x666a70, { metalness: 0.6, roughness: 0.4 }),
+  lfp: M(0x2e6b3a), lead: M(0x202020), pipe: M(0x111111), emitter: M(0x3a75c4), shirt: M(0x3a75c4), skin: M(0x6b4423), cloth: M(0xd9a441), bumper: M(0xf2c200) };
+
+let world = null;   // per-field objects
+function buildField() {
+  if (world) { scene.remove(world.group); world.group.traverse((o) => { if (o.geometry) o.geometry.dispose(); }); }
+  const g = new THREE.Group(); scene.add(g);
+  const side = G("side") / 1000, count = G("count");
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(side + 60, side + 60), mats.soil);
+  ground.rotation.x = -Math.PI / 2; ground.position.set(side / 2, -0.01, side / 2); ground.receiveShadow = true; g.add(ground);
+  const plot = new THREE.Mesh(new THREE.PlaneGeometry(side, side), mats.field);
+  plot.rotation.x = -Math.PI / 2; plot.position.set(side / 2, 0, side / 2); plot.receiveShadow = true; g.add(plot);
+  // pits: pending markers, drilled holes + spoil rings, refused crosses
+  const r = G("pitD") / 2000;
+  const disc = new THREE.CircleGeometry(r, 14); disc.rotateX(-Math.PI / 2);
+  const pend = new THREE.InstancedMesh(new THREE.CircleGeometry(0.03, 6).rotateX(-Math.PI / 2), mats.pending, count);
+  const holes = new THREE.InstancedMesh(disc, mats.pit, count);
+  const spoil = new THREE.InstancedMesh(new THREE.TorusGeometry(r * 1.35, r * 0.35, 5, 14).rotateX(Math.PI / 2), mats.spoil, count);
+  const refused = new THREE.InstancedMesh(new THREE.BoxGeometry(r * 1.6, 0.01, 0.025), mats.refused, count);
+  const m4 = new THREE.Matrix4(), hide = new THREE.Matrix4().makeScale(0, 0, 0);
+  const pos = new Float32Array(count * 2);
+  for (let i = 1; i <= count; i++) {
+    const x = ada.rp_pit(i, 0) / 1000, y = ada.rp_pit(i, 1) / 1000; pos[2 * i - 2] = x; pos[2 * i - 1] = y;
+    m4.makeTranslation(x, 0.003, y); pend.setMatrixAt(i - 1, m4);
+    holes.setMatrixAt(i - 1, hide); spoil.setMatrixAt(i - 1, hide); refused.setMatrixAt(i - 1, hide);
+  }
+  for (const im of [pend, holes, spoil, refused]) { im.instanceMatrix.needsUpdate = true; im.frustumCulled = false; g.add(im); }
+  spoil.castShadow = true;
+  // drip laterals with emitters, header pipe
+  if (G("drip")) {
+    const nl = G("laterals");
+    const pipeGeo = new THREE.CylinderGeometry(0.008, 0.008, side, 6).rotateZ(Math.PI / 2);
+    const emit = new THREE.InstancedMesh(new THREE.SphereGeometry(0.014, 6, 4), mats.emitter, nl * Math.ceil(side / 0.3));
+    let n = 0;
+    for (let k = 0; k < nl; k++) {
+      const y = ada.rp_lateral_y(k) / 1000;
+      const p = new THREE.Mesh(pipeGeo, mats.pipe); p.position.set(side / 2, 0.01, y); g.add(p);
+      for (let x = 0.15; x < side; x += 0.3) { m4.makeTranslation(x, 0.015, y); emit.setMatrixAt(n++, m4); }
+    }
+    emit.count = n; g.add(emit);
+    const hx = G("header");
+    if (hx >= 0) { const h = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, side, 8).rotateX(Math.PI / 2), mats.pipe); h.position.set(hx / 1000, 0.02, side / 2); g.add(h); }
+  }
+  // swap station: pack rack with spare packs (charging station deferred)
+  const rack = new THREE.Group(); g.add(rack);
+  rack.position.set(G("swapX") / 1000 - 1.2, 0, G("swapY") / 1000 - 0.8);
+  const shelf = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.05, 0.6), mats.steel); shelf.position.y = 0.4; rack.add(shelf);
+  for (let k = 0; k < 3; k++) { const p = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.22, 0.22), G("packMass") === 64 ? mats.lead : mats.lfp); p.position.set(-0.4 + k * 0.4, 0.54, 0); p.castShadow = true; rack.add(p); }
+  for (const sx of [-0.55, 0.55]) for (const sz of [-0.25, 0.25]) { const leg = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.4, 0.04), mats.steel); leg.position.set(sx, 0.2, sz); rack.add(leg); }
+  world = { group: g, pend, holes, spoil, refused, pos, count, side, scanFrom: 1, hide, m4 };
+}
+function updatePits() {
+  const target = G("target"), done = G("done") + G("refused");
+  if (!world) return;
+  const upTo = Math.min(world.count, Math.max(target, done));
+  let changed = false;
+  for (let i = world.scanFrom; i <= upTo; i++) {
+    const s = ada.rp_pit(i, 2);
+    if (s === 0) continue;
+    const x = world.pos[2 * i - 2], y = world.pos[2 * i - 1];
+    world.pend.setMatrixAt(i - 1, world.hide);
+    if (s === 1) { world.m4.makeTranslation(x, 0.004, y); world.holes.setMatrixAt(i - 1, world.m4); world.m4.makeTranslation(x, 0.012, y); world.spoil.setMatrixAt(i - 1, world.m4); }
+    else { world.m4.makeRotationY(Math.PI / 4).setPosition(x, 0.006, y); world.refused.setMatrixAt(i - 1, world.m4); }
+    changed = true;
+    if (i === world.scanFrom) world.scanFrom = i + 1;
+  }
+  if (changed) for (const im of [world.pend, world.holes, world.spoil, world.refused]) im.instanceMatrix.needsUpdate = true;
+}
+
+// ---------- the machine ----------
+const cart = new THREE.Group(); scene.add(cart);
+const body = new THREE.Group(); cart.add(body);
+const box = (w, h, d, m, x, y, z) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); o.castShadow = true; body.add(o); return o; };
+const railL = box(1.3, 0.05, 0.05, mats.steel, 0, 0.23, 0.13), railR = box(1.3, 0.05, 0.05, mats.steel, 0, 0.23, -0.13);
+box(0.05, 0.05, 0.31, mats.steel, 0.6, 0.23, 0); box(0.05, 0.05, 0.31, mats.steel, -0.62, 0.23, 0);
+const bumper = box(0.06, 0.08, 0.7, mats.bumper, 0.9, 0.2, 0);
+const post = box(0.04, 0.75, 0.04, mats.steel, -0.65, 0.6, 0); box(0.04, 0.04, 0.5, mats.steel, -0.65, 0.97, 0);
+const axle = box(0.04, 0.04, 1, mats.steel, 0, 0.2, 0);
+const packLFP = box(0.32, 0.22, 0.24, mats.lfp, -0.15, 0.37, 0);
+const packLead = new THREE.Group(); body.add(packLead);
+for (let k = 0; k < 4; k++) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.19, 0.17), mats.lead); b.position.set(-0.3 + (k % 2) * 0.27, 0.36, (k < 2 ? 0.1 : -0.1)); b.castShadow = true; packLead.add(b); }
+box(0.06, 0.04, 0.12, mats.cloth, -0.15, 0.5, 0); // pack handle
+const wheels = [];
+for (const s of [1, -1]) {
+  const w = new THREE.Group(); body.add(w);
+  const tyre = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.05, 10, 24), mats.tyre); tyre.castShadow = true; w.add(tyre);
+  const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.09, 18).rotateX(Math.PI / 2), mats.hub); w.add(hub);
+  const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.02, 0.095), mats.orange); w.add(spoke);
+  w.position.set(0, 0.2, s * 0.3); wheels.push(w);
+}
+// auger head (child of cart, positioned each frame) with lift actuator
+const auger = new THREE.Group(); cart.add(auger);
+const augerSpin = new THREE.Group(); auger.add(augerSpin);
+const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.6, 8), mats.hub); shaft.position.y = 0.3; augerSpin.add(shaft);
+const flight = new THREE.Mesh(new THREE.TorusKnotGeometry(0.06, 0.012, 48, 6, 1, 3), mats.hub); flight.scale.set(1, 1.6, 1); flight.position.y = 0.1; augerSpin.add(flight);
+const blade = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.012, 0.03), mats.hub); blade.position.y = 0.01; augerSpin.add(blade);
+const pulley = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.025, 24), mats.orange); pulley.position.y = 0.62; augerSpin.add(pulley);
+const actuator = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.5, 8), mats.steel); actuator.position.set(-0.12, 0.6, 0); auger.add(actuator);
+const shroud = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.16, 0.2, 20, 1, true), M(0xe8701a, { side: THREE.DoubleSide })); shroud.castShadow = true; cart.add(shroud);
+const arm = new THREE.Mesh(new THREE.BoxGeometry(1, 0.04, 0.04), mats.orange); arm.castShadow = true; cart.add(arm);
+// operator / supervisor walking alongside
+const op = new THREE.Group(); scene.add(op);
+const legs = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.07, 0.85, 8), mats.cloth); legs.position.y = 0.43; op.add(legs);
+const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.12, 0.55, 10), mats.shirt); torso.position.y = 1.12; op.add(torso);
+const head = new THREE.Mesh(new THREE.SphereGeometry(0.11, 12, 10), mats.skin); head.position.y = 1.52; op.add(head);
+const remote = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.1, 0.04), mats.refused); remote.position.set(0.18, 1.0, 0); op.add(remote);
+op.traverse((o) => { o.castShadow = true; });
+// dust
+const DUST = reduced ? 0 : 160;
+const dustGeo = new THREE.BufferGeometry(); const dustPos = new Float32Array(DUST * 3); const dustVel = new Float32Array(DUST * 3); const dustLife = new Float32Array(DUST);
+dustGeo.setAttribute("position", new THREE.BufferAttribute(dustPos, 3));
+const dust = new THREE.Points(dustGeo, new THREE.PointsMaterial({ color: 0xd9bf8c, size: 0.06, transparent: true, opacity: 0.6, depthWrite: false }));
+dust.frustumCulled = false; scene.add(dust);
+let dustNext = 0;
+function puff(x, z, n) { for (let k = 0; k < n && DUST; k++) { const i = dustNext++ % DUST; const a = Math.random() * 6.283, s = 0.3 + Math.random() * 0.8;
+  dustPos.set([x, 0.05, z], 3 * i); dustVel.set([Math.cos(a) * s, 0.4 + Math.random() * 0.8, Math.sin(a) * s], 3 * i); dustLife[i] = 1; } }
+function stepDust(dt) { for (let i = 0; i < DUST; i++) { if (dustLife[i] <= 0) { dustPos[3 * i + 1] = -9; continue; }
+  dustLife[i] -= dt * 0.9; for (let a = 0; a < 3; a++) dustPos[3 * i + a] += dustVel[3 * i + a] * dt; dustVel[3 * i + 1] -= dt * 0.8; }
+  dustGeo.attributes.position.needsUpdate = true; }
+
+// ---------- sound (soft, optional) ----------
+let actx = null;
+function beep(f, d = 0.08, v = 0.04) { if (!soundOn) return; try { actx ??= new AudioContext(); const o = actx.createOscillator(), g = actx.createGain();
+  o.frequency.value = f; g.gain.value = v; g.gain.exponentialRampToValueAtTime(0.0001, actx.currentTime + d); o.connect(g).connect(actx.destination); o.start(); o.stop(actx.currentTime + d); } catch (_) {} }
+
+// ---------- simulation control ----------
+let stopOn = false, bumperOn = false, spin = 0, wheelSpin = 0, lastDone = 0, lastSwaps = 0, lastPhase = -1;
+function configure() {
+  const ok = ada.rp_configure(+els.area.value, +els.spacing.value, els.drip.checked ? 1 : 0, +els.lateral.value, +els.soil.value, +els.pack.value, 7);
+  if (!ok) showErr("configuration rejected by the Ada core");
+  stopOn = false; els.stop.classList.remove("on"); ada.rp_set_stop(0);
+  buildField(); lastDone = 0; lastSwaps = 0;
+  ada.rp_start();
+  const side = G("side") / 1000;
+  camera.position.set(-4, 5, G("y") / 1000 - 6); controls.target.set(0, 0, G("y") / 1000);
+  sun.shadow.camera.updateProjectionMatrix();
+  overviewPose = { pos: new THREE.Vector3(side / 2, side * 1.1, -side * 0.35), tgt: new THREE.Vector3(side / 2, 0, side / 2) };
+}
+let overviewPose = null;
+for (const k of ["area", "soil", "pack", "drip", "lateral"]) els[k].addEventListener("change", configure);
+els.spacing.addEventListener("input", () => { document.getElementById("spacingv").textContent = (els.spacing.value / 1000).toFixed(2) + " m"; });
+els.spacing.addEventListener("change", configure);
+els.speed.addEventListener("input", () => { document.getElementById("speedv").textContent = SPEEDS[+els.speed.value] + "×"; });
+els.play.onclick = () => { playing = !playing; applyLang(); };
+els.restart.onclick = configure;
+els.stop.onclick = () => { stopOn = !stopOn; ada.rp_set_stop(stopOn ? 1 : 0); els.stop.classList.toggle("on", stopOn); beep(220, 0.2); };
+els.reset.onclick = () => { if (stopOn) { stopOn = false; ada.rp_set_stop(0); els.stop.classList.remove("on"); } ada.rp_press_reset(); beep(660); };
+const bump = (on) => { bumperOn = on; ada.rp_set_bumper(on ? 1 : 0); els.bumper.classList.toggle("on", on); };
+els.bumper.addEventListener("pointerdown", () => bump(true));
+for (const ev of ["pointerup", "pointerleave", "pointercancel"]) els.bumper.addEventListener(ev, () => { if (bumperOn) bump(false); });
+els.cam.onclick = () => { follow = !follow; if (!follow && overviewPose) { camera.position.copy(overviewPose.pos); controls.target.copy(overviewPose.tgt); } applyLang(); };
+els.sound.onclick = () => { soundOn = !soundOn; localStorage.setItem("rp-sound", soundOn ? "on" : "off"); applyLang(); };
+
+// ---------- report (F9, D-009) ----------
+let fps = 0;
+function report() {
+  const settings = { area_m2: +els.area.value, soil: +els.soil.value, pit_spacing_mm: +els.spacing.value, pack: +els.pack.value, drip: els.drip.checked, lateral_mm: +els.lateral.value, speed: SPEEDS[+els.speed.value], lang };
+  const state = ada ? Object.fromEntries(Object.keys(K).map((k) => [k, G(k)])) : null;
+  const blob = new Blob([JSON.stringify({ app: "rainpocket", stamp: STAMP, time: new Date().toISOString(), settings, fps: Math.round(fps), errors, state, ua: navigator.userAgent }, null, 2)], { type: "application/json" });
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "rainpocket-report-" + STAMP.split(" ").join("_") + ".json"; a.click();
+}
+els.debug.onclick = report;
+addEventListener("keydown", (e) => { if (e.key === "F9") { e.preventDefault(); report(); } if (e.key === " ") { e.preventDefault(); els.stop.click(); } });
+
+// ---------- HUD ----------
+const $ = (id) => document.getElementById(id);
+const fmtT = (s) => { s = Math.max(0, Math.round(s)); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), ss = s % 60; return (h ? h + " h " : "") + String(m).padStart(h ? 2 : 1, "0") + " min " + (h ? "" : String(ss).padStart(2, "0") + " s"); };
+function hud() {
+  const ph = G("phase"), limp = G("limp");
+  $("phase").textContent = t("phases")[ph] + (limp ? " · " + t("limp") : "");
+  $("phase").className = "phase" + (ph >= 11 && ph <= 13 ? " bad" : ph === 8 || ph === 9 || limp ? " warn" : "");
+  $("h_speed").textContent = (G("speed") / 1000).toFixed(2) + " m/s";
+  $("h_rpm").textContent = G("rpm");
+  $("h_torque").textContent = (G("torque") / 10).toFixed(1) + " Nm";
+  const lift = G("lift");
+  $("h_depth").textContent = (lift < 0 ? -lift : 0) + " / " + G("depthCap") + " mm" + (lift > 0 ? " (↑" + lift + ")" : "");
+  $("h_power").textContent = G("power") + " W";
+  $("h_volts").textContent = (G("volts") / 1000).toFixed(1) + " V / " + (G("current") / 1000).toFixed(1) + " A";
+  const left = G("left");
+  $("h_soc").textContent = (left / 10).toFixed(1) + " %"; $("b_soc").style.width = left / 10 + "%";
+  $("b_soc").style.background = left < 150 ? "var(--warn)" : "var(--ok)";
+  $("h_packwh").textContent = (G("packwh") / 10).toFixed(0) + " / " + G("usable") + " Wh";
+  $("h_whpit").textContent = (G("whpit") / 100).toFixed(2) + " Wh";
+  $("h_pph").textContent = G("pph");
+  $("h_energy").textContent = (G("drill") / 10000).toFixed(2) + " / " + (G("drive") / 10000).toFixed(2) + " / " + (G("aux") / 10000).toFixed(2) + " kWh";
+  $("h_total").textContent = (G("total") / 10000).toFixed(2) + " kWh";
+  const done = G("done"), ref = G("refused"), cnt = G("count"), side = G("side") / 1000;
+  const frac = cnt ? (done + ref) / cnt : 0;
+  $("h_prog").textContent = (frac * side * side / 10000).toFixed(3) + " / " + (side * side / 10000).toFixed(3) + " ha (" + (frac * 100).toFixed(1) + " %)";
+  $("b_prog").style.width = frac * 100 + "%";
+  $("h_pits").textContent = done + " / " + ref + " / " + cnt;
+  $("h_time").textContent = fmtT(G("time"));
+  $("h_eta").textContent = ph === 14 ? "—" : fmtT(G("eta"));
+  $("h_swaps").textContent = G("swaps") + " / " + G("swapsNeeded");
+  $("h_rev").textContent = G("reversals");
+  $("h_mass").textContent = G("mass") + " kg";
+}
+
+// ---------- frame ----------
+let last = performance.now(), fpsAcc = 0, fpsN = 0, hudT = 0;
+function frame(now) {
+  const dt = Math.min(0.1, (now - last) / 1000); last = now;
+  fpsAcc += dt; fpsN++; if (fpsAcc > 1) { fps = fpsN / fpsAcc; fpsAcc = 0; fpsN = 0; }
+  const mult = SPEEDS[+els.speed.value];
+  if (playing && ada) ada.rp_advance(Math.min(600000, Math.round(dt * 1000 * mult)));
+  if (ada) {
+    const ph = G("phase");
+    const ax = G("x") / 1000, ay = G("y") / 1000, h = G("heading") * Math.PI / 180, lift = G("lift") / 1000;
+    const drip = G("drip"), off = G("offset") / 1000, track = drip ? G("lateral") / 1000 : 0.6;
+    // machine centre: behind the auger along the heading; sideways offset keeps the wheels off the drip line
+    const front = 0.85, side = drip ? off : 0;
+    const cx = ax - Math.cos(h) * front, cz = ay - Math.sin(h) * front - side;
+    cart.position.set(cx, 0, cz); cart.rotation.y = 0;
+    body.rotation.y = -h;
+    wheels[0].position.z = track / 2; wheels[1].position.z = -track / 2; axle.scale.z = track + 0.1;
+    // auger in world-aligned cart coords
+    auger.position.set(ax - cx, Math.max(lift, -0.4), ay - cz);
+    shroud.position.set(ax - cx, 0.1, ay - cz);
+    const mid = new THREE.Vector3(Math.cos(h) * 0.35, 0.45, Math.sin(h) * 0.35);
+    const tip = new THREE.Vector3(ax - cx, 0.45, ay - cz);
+    arm.position.copy(mid.clone().add(tip).multiplyScalar(0.5)); arm.lookAt(tip.clone().add(cart.position)); arm.rotateY(Math.PI / 2);
+    arm.scale.x = Math.max(0.1, mid.distanceTo(tip));
+    packLFP.visible = G("packMass") !== 64; packLead.visible = !packLFP.visible;
+    spin += G("rpm") / 60 * 6.283 * dt * Math.min(mult, 3); augerSpin.rotation.y = spin;
+    wheelSpin += G("speed") / 1000 / 0.2 * dt * Math.min(mult, 10); for (const w of wheels) w.rotation.z = -wheelSpin;
+    bumper.material = bumperOn ? mats.refused : mats.bumper;
+    // operator walks on the other side of the machine
+    op.position.set(cx - Math.cos(h) * 0.6 + Math.sin(h) * (track / 2 + 0.6), 0, cz - Math.sin(h) * 0.6 - Math.cos(h) * (track / 2 + 0.6));
+    op.rotation.y = -h + Math.PI / 2; legs.rotation.x = G("speed") > 0 ? Math.sin(now / 150) * 0.15 : 0;
+    if (ph === 5 && G("rpm") > 0) puff(ax, ay, Math.ceil(dt * 60));
+    if (DUST) stepDust(dt);
+    updatePits();
+    const d = G("done"), sw = G("swaps");
+    if (d > lastDone && mult <= 5) beep(520 + Math.random() * 60, 0.05, 0.02);
+    if (sw > lastSwaps) beep(880, 0.25);
+    if (ph === 14 && lastPhase !== 14) { beep(660, 0.2); setTimeout(() => beep(990, 0.3), 220); }
+    lastDone = d; lastSwaps = sw; lastPhase = ph;
+    sun.position.set(cx - 20, 40, cz - 10); sun.target.position.set(cx, 0, cz);
+    if (follow) { const goal = new THREE.Vector3(cx, 0, cz); const deltaT = goal.clone().sub(controls.target); if (deltaT.length() < 4) deltaT.multiplyScalar(0.2); controls.target.add(deltaT); camera.position.add(deltaT); }
+    hudT += dt; if (hudT > 0.1) { hudT = 0; hud(); }
+  }
+  controls.update();
+  renderer.render(scene, camera);
+  requestAnimationFrame(frame);
+}
+
+// ---------- version check (D-005) ----------
+fetch("version.txt", { cache: "no-store" }).then((r) => r.ok ? r.text() : null).then((v) => {
+  if (v && v.trim() !== STAMP) { const b = $("banner"); b.textContent = t("newver"); b.style.display = "block"; b.style.cursor = "pointer"; b.onclick = () => location.reload(); }
+}).catch(() => {});
+
+applyLang();
+document.getElementById("spacingv").textContent = "0.70 m";
+document.getElementById("speedv").textContent = SPEEDS[+els.speed.value] + "×";
+await loadAda();
+configure();
+window.rp = { ada, G, K, configure, report, errors };   // test hook
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

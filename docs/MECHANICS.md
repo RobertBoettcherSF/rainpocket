@@ -53,6 +53,29 @@ Either way the controller limits current and reverses on stall (`software/src/ra
 
 Engine + fuel out; motor and pack in (pack removable for charging); frame tube wall as a parameter (`beam_wall`); shorter frame if the battery sits closer to the axle; panel stays at the station.
 
+## v0.2 self-driving layout (estimates)
+
+- **Drive**: two 48 V hub motors in the wheels (differential steering for row turns); wheel encoders count distance to the next pit. Cruise 0.6 m/s, slow approach 0.15 m/s for the last 10 cm.
+- **Lift**: a 48 V linear actuator from a frame post to the swing arm lowers and lifts the auger (~120 W while moving). The manual seesaw stays as the fallback when the actuator fails.
+- **Track width** = drip lateral spacing (0.8–1.5 m, `lateral_spacing` in the cart model): the cart straddles one lateral and drills beside it at `pit_offset` (350 mm) on an outrigger; pipes are keep-out zones (clearance 100 mm, depth cap 180 mm).
+- **Battery tray**: one 48 V swap pack on rails, or a 2 × 2 tray for four 12 V car batteries.
+
+## Video calibration (Robert's field video of the reference machine; observations, not measurements)
+
+- Drilling takes **1.5–2 s** per pit; the full cycle about **3.5–4 s**. The simulator's self-driving cycle is slower (~5.1 s per pit at ~700 pits/h) because of the slow approach and the settle pause; tune after field tests.
+- Peak load about **2.2 kW** (used as the simulator's motor power limit).
+- The operator tips the machine on the **seesaw** to put the auger down, then drills.
+- A **second person pulls a rope** at the front to help move the cart — unsafe near a spinning auger. Self-driving removes that job.
+- **Spoil is thrown 360°** around the pit; **dust and engine noise** are heavy.
+
+## Safety notes
+
+- Nobody within reach of the auger while it turns; the rope helper is designed out. The operator supervises from beside the cart with a **STOP button / dead-man** (latched: the machine only resumes after Reset).
+- Bumper or obstacle sensor: the machine stops and waits; it carries on 2 s after the obstacle is gone.
+- Stall (stone): reverse, retry, then limp mode or refuse the pit; never silent.
+- Shroud around the auger to keep the 360° spoil low; dust masks and ear protection still advised (electric is quieter, but the auger and soil are not).
+- Drip lines: refuse a pit rather than drill near a pipe.
+
 ## Reference design evolution
 
 From Practica's public photos (links only; nothing copied into this repo):

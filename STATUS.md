@@ -1,5 +1,15 @@
 # Status
 
+## v0.2 — self-driving simulation (2026-11-29)
+
+- Done: autonomy cycle (drive → approach → settle → lower → drill → lift → next pit; serpentine rows), safety layers (latched STOP/dead-man, bumper wait, stall reverse, limp mode, low-battery return and pack swap, fault → pit refused), drive and soil model, pack chemistry profiles (LFP 100 Ah / 50 Ah, 4 × 12 V lead-acid at 50 % DoD), drip laterals with keep-out (track = lateral spacing), integer-only WebAssembly API; live three.js page with HUD and controls; OpenSCAD hub motors, lift actuator, track parameter, pack/car-battery tray, drip lateral.
+- Smoke: `software/test.sh` → `smoke: 42 ok`, 0 warnings (GNAT 14.2 on the bot's box). Browser: `tools/smoke_web.py` → 13 checks ok, no console errors (headless Chromium).
+- Half acre (stand-in model, estimates): 3,969 pits, 5.7 h, 3.84 kWh, 0 swaps on LFP 100 Ah; 1 swap on LFP 50 Ah; 2 swaps on car batteries. Drip 1.0 m: 2,790 pits (45 refused near the header).
+- Test: TESTLINK
+- Next: Robert tries the page; then real sensor model (encoder slip, GNSS/row guidance), solar charging station (PLAN).
+- Assumed: packs start charged; no charging station in this slice.
+
+
 ## v0.1 — scaffold (2026-11-29)
 
 - Done: research notes condensed into docs (SPEC, ENERGY, MECHANICS, PLAN, QUESTIONS); parametric OpenSCAD cart with orange/red variants, belt/direct drive, optional panel; Ada core (types, battery protection, motor state machine with dead-man, stall → reverse → retry, limp mode, faults, hole counter); host simulator with a stand-in soil model; smoke test.

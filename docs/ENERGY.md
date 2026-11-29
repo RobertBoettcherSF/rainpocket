@@ -23,23 +23,36 @@ All per-pit figures are **estimates**; no one has measured an electric auger in 
 
 Petrol for comparison: 60–70 L/ha (S1) × ~8.9 kWh/L ≈ 530–620 kWh of fuel energy. At an assumed 15–20 % small-engine efficiency including idling, that is ~80–125 kWh at the shaft (**est.**). An electric drive draws nothing while the operator walks to the next pit.
 
-## Per day and solar
+## Per day
 
 At the published pace of 1 ha per ~5 working days (P1): **2.4–28 kWh/day**, central case (1.2 Wh, 30,000 pits) **~7.4 kWh/day**.
 
-PV yield in Burkina Faso: ~4.6 kWh per kWp per day (Global Solar Atlas PVOUT, country-typical; check the exact site on <https://globalsolaratlas.info>). With ~15 % charger and battery losses (**est.**):
+Charging is out of scope for v0.2: the simulation assumes charged packs and counts swaps. A solar charging station is a future item (PLAN.md, 6b); its sizing waits for the pack choice and measured Wh per pit.
 
-| Daily need | Station PV |
-| --- | --- |
-| 3 kWh | ~0.8 kWp |
-| 7.4 kWh (central) | ~1.9 kWp |
-| 15 kWh | ~3.8 kWp |
+## Packs (v0.2 profiles in `Rainpocket.Battery`, estimates)
 
-Cart-mounted panel: one ~400 W module (**est.** ~1.7–2 m², ~20 kg) gives ~1.6–1.8 kWh/day — ~1,300–1,500 pits/day at 1.2 Wh, a quarter of the petrol pace. Hence: **station + swappable packs** is the baseline, the cart panel is optional.
+| Pack | Nominal | Usable | Mass | Swap time |
+| --- | --- | --- | --- | --- |
+| 48 V LiFePO4 100 Ah (16s) | 5.12 kWh | 4.35 kWh (85 %) | ~45 kg | ~2 min |
+| 48 V LiFePO4 50 Ah | 2.56 kWh | 2.18 kWh | ~25 kg | ~1.5 min |
+| 4 × 12 V 60 Ah car batteries (lead-acid, series) | 2.88 kWh | 1.44 kWh (50 % DoD) | ~64 kg | ~5 min |
 
-## Packs
+The controller drives back to the swap point when the pack holds only the return trip plus a small reserve.
 
-A 1 kWh LiFePO4 pack (**est.** 8–12 kg) with ~80 % usable gives ~650 pits at 1.2 Wh, i.e. ~1.5 h at 450 pits/h. The central day (7.4 kWh) needs about 4 × 2 kWh packs rotating, or fewer packs and a slower day. Pack size versus carry weight is an open question (QUESTIONS.md).
+## Half acre in the simulator (stand-in model, **est.**)
+
+2023 m², pit spacing 0.7 m, crusted soil, packs charged at the start, one machine. From `software/test.sh` (same numbers in the browser):
+
+| Drip lines | Pack | Pits (refused) | Hours | kWh | Wh/pit | Swaps | Pits/h |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| no | LFP 100 Ah | 3,969 (0) | 5.69 | 3.84 | 0.97 | 0 | 697 |
+| no | LFP 50 Ah | 3,969 (0) | 5.89 | 3.83 | 0.96 | 1 | 673 |
+| no | 4 × 12 V car | 3,969 (0) | 6.14 | 3.90 | 0.98 | 2 | 646 |
+| 1.0 m laterals | LFP 100 Ah | 2,790 (45) | 3.96 | 2.70 | 0.97 | 0 | 704 |
+| 1.0 m laterals | LFP 50 Ah | 2,790 (45) | 4.25 | 2.70 | 0.97 | 1 | 656 |
+| 1.0 m laterals | 4 × 12 V car | 2,790 (45) | 4.33 | 2.74 | 0.98 | 1 | 645 |
+
+Split (no drip, LFP 100): drilling 3.30, driving 0.18, lift/electronics 0.37 kWh. With drip lines there is one pit row per lateral, so fewer pits; refused pits are the ones too close to the header pipe.
 
 ## What would change these numbers
 

@@ -49,4 +49,37 @@ package Rainpocket.Battery with Pure is
 
    function Is_Fatal (S : Battery_Status) return Boolean is (S not in Usable_Status);
 
+   --  Pack chemistry profiles (v0.2). All figures are ESTIMATES (docs/ENERGY.md).
+   --  The limits describe the USABLE window: Empty = end of the usable energy
+   --  (LiFePO4 ~85 % depth of discharge, lead-acid 50 %), Low ~15 % usable left.
+   type Chemistry is (LFP_100Ah, LFP_50Ah, Lead_Acid_4x12V_60Ah);
+
+   type Permille is range 0 .. 1_000;
+
+   type Pack_Profile is record
+      Nominal_Wh    : Positive;
+      Usable_Wh     : Positive;
+      Mass_Kg       : Positive;
+      Swap_Seconds  : Positive;
+      V_Empty       : Millivolts;   --  open-circuit voltage at 0 % usable
+      V_Full        : Millivolts;   --  open-circuit voltage at 100 % usable
+      Internal_Mohm : Natural;
+      Lim           : Limits;
+   end record
+     with Dynamic_Predicate =>
+       Pack_Profile.Usable_Wh <= Pack_Profile.Nominal_Wh
+       and then Pack_Profile.V_Empty < Pack_Profile.V_Full
+       and then Pack_Profile.V_Empty = Pack_Profile.Lim.Empty_Voltage
+       and then Pack_Profile.V_Full < Pack_Profile.Lim.Max_Voltage;
+
+   function Profile (C : Chemistry) return Pack_Profile;
+
+   function Open_Circuit (P : Pack_Profile; Left : Permille) return Millivolts
+     with Post => Open_Circuit'Result in P.V_Empty .. P.V_Full;
+   --  Linear in the usable window (a stand-in for the real discharge curve).
+
+   function Under_Load (P : Pack_Profile; Left : Permille; Current : Milliamps)
+     return Millivolts
+     with Post => Under_Load'Result <= Open_Circuit (P, Left);
+
 end Rainpocket.Battery;

@@ -20,6 +20,10 @@ For Robert's Dutch contact (who worked on the reference machine), or Practica â€
 11. Target mass and prototype parts budget.
 12. Target controller board (STM32 / RP2040 with an Ada runtime) or simulation only for now?
 13. CERN-OHL-P (permissive, current) or CERN-OHL-S (share-alike) for hardware?
+14. Guidance for the self-driving cycle: wheel encoders alone drift (slip in sand); add a row marker string, RTK-GNSS, or follow the drip lateral itself?
+15. Real lateral spacing and emitter spacing on target farms; are laterals buried or on the surface (keep-out depth cap 180 mm assumed)?
+16. Where is the swap point in practice (field edge, the vehicle), and who carries the 45 kg pack (two handles, two people, or a trolley)?
+17. Remote stop: a wired dead-man on a lanyard, or a radio key fob (range, battery)?
 
 ## Background only (no contact planned)
 
