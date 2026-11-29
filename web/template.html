@@ -716,7 +716,7 @@ function placeRing(ax, ay, R, inside, now) {
   ringGeo.attributes.position.needsUpdate = true;
   ringMat.color.setHex(inside ? 0xd0201a : 0xff7a00); ringMat.opacity = inside && !reduced ? 0.6 + 0.4 * Math.sin(now / 90) : 0.85;
 }
-const projectiles = []; let lastEject = 0, lastContained = 0;
+const projectiles = []; let lastEject = 0, lastContained = 0, fxFreeze = false;   // fxFreeze: screenshot hook
 const projGeo = new THREE.DodecahedronGeometry(0.035, 0);
 const arcMat = new THREE.LineDashedMaterial({ color: 0xd0201a, dashSize: 0.06, gapSize: 0.04, transparent: true, opacity: 0.9 });
 const arcs = [];   // predicted ballistic path of each thrown stone, kept a few seconds
@@ -1285,7 +1285,7 @@ function frame(now) {
     const ej = G("eject"), ct = G("contained");
     if (ej > lastEject) { if (lastEject >= 0) spawnEject(); } lastEject = ej;
     if (ct > lastContained) { puff(ax, ay, 14); beep(300, 0.05, 0.03); } lastContained = ct;
-    stepProjectiles(dt * (mode === "actions" ? 0.35 : Math.min(1, mult)), dt);   // Actions: slow motion, keeps flying while paused
+    stepProjectiles(fxFreeze ? 0 : dt * (mode === "actions" ? 0.35 : Math.min(1, mult)), dt);   // Actions: slow motion, keeps flying while paused
     if (DUST) stepDust(dt);
     updatePits();
     const d = G("done"), sw = G("swaps");
@@ -1324,7 +1324,7 @@ window.rp = { ada, G, K, configure, report, errors, setMode, get mode() { return
   clearance: { field: fieldClearance, sweep: fieldSweep, machine: machineClearance, place: () => placeMachine(0, 0, 1) },
   view: { distance: viewDistance, limits: zoomLimits, probe: viewProbe, get camFar() { return camera.far; }, camera, controls, THREE },
   stress: { run: runStress, get last() { return stressLast; } },
-  scene: { get stones() { return world ? world.nStones : 0; }, get landed() { return world ? world.landed.count : 0; }, get flying() { return projectiles.length; }, flight: () => projectiles.map((q) => q.t / q.T), get ringVisible() { return ring.visible; },
+  scene: { get stones() { return world ? world.nStones : 0; }, get landed() { return world ? world.landed.count : 0; }, get flying() { return projectiles.length; }, flight: () => projectiles.map((q) => q.t / q.T), freezeFx(on, f) { fxFreeze = on; if (f !== undefined) for (const q of projectiles) q.t = f * q.T; }, get ringVisible() { return ring.visible; },
     tilt() { const e = new THREE.Euler().setFromQuaternion(cart.quaternion, "YXZ"); return [e.x, e.z]; }, bumperParts: () => bumperBrackets.map((o) => o.name) },
   setSup };   // test hook
 requestAnimationFrame(frame);
