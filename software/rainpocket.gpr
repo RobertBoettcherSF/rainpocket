@@ -1,0 +1,27 @@
+--  RainPocket control software: core (src), host simulator (sim), smoke test (tests).
+--  Build:  gprbuild -P rainpocket.gpr
+--  Test:   ./test.sh   (adds -gnatwe: any warning fails)
+project Rainpocket is
+
+   type Warning_Mode is ("normal", "error");
+   Warnings : Warning_Mode := external ("RAINPOCKET_WARNINGS", "normal");
+
+   for Source_Dirs use ("src", "sim", "tests");
+   for Object_Dir use "obj";
+   for Exec_Dir use "bin";
+   for Main use ("rainpocket_sim.adb", "smoke.adb");
+
+   Common := ("-gnat2022", "-gnata", "-gnatwa", "-gnatVa", "-g");
+
+   package Compiler is
+      case Warnings is
+         when "normal" => for Default_Switches ("Ada") use Common;
+         when "error"  => for Default_Switches ("Ada") use Common & ("-gnatwe");
+      end case;
+   end Compiler;
+
+   package Binder is
+      for Default_Switches ("Ada") use ("-static", "-E");
+   end Binder;
+
+end Rainpocket;
