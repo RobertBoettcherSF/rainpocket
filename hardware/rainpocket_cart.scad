@@ -34,7 +34,7 @@ track        = 560;   // wheel centre-to-centre
 auger_x        = 230;   // auger axis from front
 auger_d        = 200;   // cut diameter (published: 20 cm hole)
 auger_len      = 420;
-auger_pulley_d = 320;   // big pulley on top of auger (photo: ~30-35 cm)
+auger_pulley_d = 300;   // big pulley on top of auger (photos: ~30 cm)
 pulley_z       = 420;   // pulley height above ground
 swing_pivot_x  = 420;   // swing-arm pivot on frame
 
@@ -52,22 +52,32 @@ bar_w        = 520;
 v_spread     = 700;   // red variant V-handlebar tip spread
 
 /* [Drive - estimated] */
-idler_x      = 520;
-idler_d      = 120;
-motor_pulley_d = 70;  // => belt ratio ~ auger_pulley_d / motor_pulley_d
-motor_x      = 1180;
-motor_d      = 120;   // BLDC motor can
-motor_l      = 160;
+// Gen 3 reference (IFDC photo, see docs/MECHANICS.md): two-stage V-belt reduction.
+// Stage 1: motor/engine pulley at the rear -> large intermediate pulley at the front.
+// Stage 2: small pulley on the same intermediate shaft -> auger pulley.
+belt_stages     = 2;     // [1, 2]  1 = single belt (gen 1/2 style)
+motor_pulley_d  = 70;    // rear output pulley (~6-8 cm)
+inter_x         = 470;   // intermediate shaft position from front
+inter_big_d     = 165;   // intermediate large pulley (~15-18 cm)
+inter_small_d   = 80;    // intermediate small pulley, drives the auger belt
+belt1_z         = 290;   // stage-1 belt height (runs just above the frame)
+tensioner_x     = 760;   // spring tensioner / belt-clutch roller on stage 1
+tensioner_d     = 50;
+motor_x         = 1250;
+motor_d         = 120;   // BLDC motor can
+motor_l         = 160;
 
 /* [Battery box (replaces petrol engine) - estimated] */
 batt_l = 320; batt_w = 220; batt_h = 200;
-batt_x = 1040;
+batt_x = 950;
 
 /* [Optional PV panel - estimated] */
 panel_l = 1130; panel_w = 1000; panel_t = 35; panel_z = 1050;
 
-belt_ratio = auger_pulley_d / motor_pulley_d;
-echo(str("Estimated belt ratio = ", belt_ratio));
+stage1_ratio = belt_stages == 2 ? inter_big_d / motor_pulley_d : 1;
+stage2_ratio = belt_stages == 2 ? auger_pulley_d / inter_small_d : auger_pulley_d / motor_pulley_d;
+belt_ratio   = stage1_ratio * stage2_ratio;
+echo(str("Estimated belt ratio = ", stage1_ratio, " x ", stage2_ratio, " = ", belt_ratio));
 
 orange = [0.95, 0.45, 0.10];
 red    = [0.75, 0.12, 0.10];
@@ -173,22 +183,52 @@ module shroud() {
     }
 }
 
-module drive_train() {
-    if (drive == "belt") {
-        color(paint) translate([idler_x, 0, pulley_z]) cylinder(d = idler_d, h = 20);
-        color(dark) translate([motor_x, 0, pulley_z - motor_l/2]) cylinder(d = motor_d, h = motor_l);
-        color(steel) translate([motor_x, 0, pulley_z]) cylinder(d = motor_pulley_d, h = 25);
-        color([0.05, 0.05, 0.05]) for (s = [-1, 1]) hull() {
-            translate([auger_x, s*auger_pulley_d/2 * 0.95, pulley_z + 10]) cube([4, 10, 12], center = true);
-            translate([motor_x, s*motor_pulley_d/2, pulley_z + 10]) cube([4, 10, 12], center = true);
-        }
-        color(paint) translate([motor_x - 60, -60, beam_z + beam/2]) cube([120, 120, pulley_z - beam_z - beam/2 - motor_l/2]);
+module belt(x1, d1, x2, d2, z) { // flat stand-in for a V-belt run between two pulleys
+    color([0.05, 0.05, 0.05]) for (k = [-1, 1]) hull() {
+        translate([x1, k*d1/2, z]) cube([4, 8, 10], center = true);
+        translate([x2, k*d2/2, z]) cube([4, 8, 10], center = true);
     }
 }
 
+module pulley(x, d, z, c) { color(c) translate([x, 0, z - 10]) cylinder(d = d, h = 20); }
+
+module drive_train() {
+    if (drive == "belt") {
+        // motor on a rear bracket, shaft down, output pulley at belt1_z (or pulley_z for 1 stage)
+        out_z = belt_stages == 2 ? belt1_z : pulley_z;
+        color(dark) translate([motor_x, 0, out_z + 20]) cylinder(d = motor_d, h = motor_l);
+        color(steel) translate([motor_x, 0, out_z - 10]) cylinder(d = motor_pulley_d, h = 20);
+        color(paint) translate([motor_x - 70, -70, beam_z + beam/2]) cube([140, 20, out_z + 20 - beam_z - beam/2]);
+        if (belt_stages == 2) {
+            // intermediate double pulley on a vertical shaft
+            color(steel) translate([inter_x, 0, belt1_z - 20]) cylinder(d = 25, h = pulley_z - belt1_z + 40);
+            pulley(inter_x, inter_big_d, belt1_z, dark);
+            pulley(inter_x, inter_small_d, pulley_z, dark);
+            belt(inter_x, inter_big_d, motor_x, motor_pulley_d, belt1_z);
+            belt(auger_x, auger_pulley_d * 0.95, inter_x, inter_small_d, pulley_z);
+            // spring tensioner / belt clutch: roller on an arm, lever rod to the handlebar
+            color(steel) translate([tensioner_x, inter_big_d/2 + tensioner_d/2 - 5, belt1_z - 12]) cylinder(d = tensioner_d, h = 24);
+            color(paint) hull() {
+                translate([tensioner_x, inter_big_d/2 + tensioner_d/2 - 5, belt1_z - 20]) cylinder(d = 15, h = 6);
+                translate([tensioner_x + 120, rail_gap/2, belt1_z - 20]) cylinder(d = 15, h = 6);
+            }
+            color(steel) hull() { // lever rod forward to the operator
+                translate([tensioner_x, inter_big_d/2 + tensioner_d/2 - 5, belt1_z - 30]) sphere(d = 10);
+                translate([post_x + 20, 60, post_h - 150]) sphere(d = 10);
+            }
+            color([0.6, 0.6, 0.2]) for (i = [0:5]) // spring stand-in
+                translate([tensioner_x + 20 + i*14, rail_gap/2 - 20, belt1_z - 20]) rotate([0, 90, 0]) cylinder(d = 14, h = 6);
+        } else {
+            belt(auger_x, auger_pulley_d * 0.95, motor_x, motor_pulley_d, pulley_z);
+        }
+    }
+}
+
+batt_z = (drive == "belt" && belt_stages == 2) ? belt1_z + 25 : beam_z + beam/2; // shelf above stage-1 belt
 module battery_box() {
-    color([0.2, 0.35, 0.2]) translate([batt_x - batt_l/2, -batt_w/2, beam_z + beam/2]) cube([batt_l, batt_w, batt_h]);
-    color([0.9, 0.9, 0.9]) translate([batt_x - 40, -batt_w/2 - 1, beam_z + beam/2 + batt_h - 50]) cube([80, 2, 30]); // label / handle
+    color(paint) for (x = [-1, 1]) translate([batt_x + x*(batt_l/2 - 15) - 15, -batt_w/2, beam_z + beam/2]) cube([30, batt_w, batt_z - beam_z - beam/2]);
+    color([0.2, 0.35, 0.2]) translate([batt_x - batt_l/2, -batt_w/2, batt_z]) cube([batt_l, batt_w, batt_h]);
+    color([0.9, 0.9, 0.9]) translate([batt_x - 40, -batt_w/2 - 1, batt_z + batt_h - 50]) cube([80, 2, 30]); // label / handle
 }
 
 module spacers() {
@@ -206,4 +246,12 @@ module panel() {
     }
 }
 
-frame(); wheels(); handlebar(); auger_column(); shroud(); drive_train(); battery_box(); spacers(); panel();
+module rear_stand() {
+    if (variant == "orange") color(orange) {
+        translate([frame_len - 10, -15, 40]) cube([180, 30, 30]);
+        translate([frame_len + 160, -150, 40]) cube([30, 300, 30]);
+        translate([frame_len - 10, -15, 40]) cube([30, 30, beam_z - 40]);
+    }
+}
+
+frame(); wheels(); rear_stand(); handlebar(); auger_column(); shroud(); drive_train(); battery_box(); spacers(); panel();

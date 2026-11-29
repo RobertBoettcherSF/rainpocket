@@ -24,7 +24,7 @@ package Rainpocket_Sim_Model is
       Pack_Voltage_V   : Float;  --  48 V nominal system
       Motor_Kv_Rpm_V   : Float;  --  no-load rpm per volt
       Winding_Ohm      : Float;
-      Belt_Ratio       : Float;  --  motor rpm / auger rpm
+      Belt_Ratio       : Float;  --  motor rpm / auger rpm (two V-belt stages)
       Drive_Efficiency : Float;
       Current_Limit_A  : Float;
       Feed_Mm_Per_Rev  : Float;  --  depth gained per auger revolution
@@ -32,8 +32,8 @@ package Rainpocket_Sim_Model is
    end record;
 
    Default_Machine : constant Machine :=
-     (Pack_Voltage_V => 51.2, Motor_Kv_Rpm_V => 40.0, Winding_Ohm => 0.08,
-      Belt_Ratio => 6.0, Drive_Efficiency => 0.85, Current_Limit_A => 60.0,
+     (Pack_Voltage_V => 51.2, Motor_Kv_Rpm_V => 50.0, Winding_Ohm => 0.08,
+      Belt_Ratio => 8.0, Drive_Efficiency => 0.85, Current_Limit_A => 60.0,
       Feed_Mm_Per_Rev => 12.0, Target_Depth_Mm => 200.0);
 
    type Result is record

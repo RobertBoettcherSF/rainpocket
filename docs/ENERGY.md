@@ -9,7 +9,7 @@ All per-pit figures are **estimates**; no one has measured an electric auger in 
 | Makita DDG461 cordless auger: 216 Wh (2 × 18 V 6 Ah) ≈ 90 holes 200 mm × 600 mm ([leaflet](https://makita.ae/makita_cpanel/attachments/leaflets/DDG461.pdf)) | 2.4 | measured by maker, deeper hole |
 | Same, scaled to a 20 × 20 cm pit (6.3 L instead of 18.8 L) | 0.8 | **est.** (linear in volume) |
 | EGO EG0800E: 280 Wh ≈ 60 holes 200 mm, depth not stated ([spec](https://www.tradetools.com/ego-56v-brushless-cordless-earth-auger-skin-eg0800e)) | 4.7 | pessimistic bound |
-| RainPocket stand-in simulator (`software/`, crusted-soil guess) | 1.2 | **est.**, model not data |
+| RainPocket stand-in simulator (`software/`, crusted-soil guess, belts 8:1, Kv 50) | 1.2 | **est.**, model not data |
 | Reference timing: ~4 s per pit (T1) at ~1.5–2.5 kW shaft | 1.7–2.8 | **est.** |
 
 ## Per hectare

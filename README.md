@@ -50,7 +50,7 @@ cd hardware
 openscad -o preview.png --imgsize=1400,900 --viewall --autocenter --camera=0,0,0,62,0,215,0 rainpocket_cart.scad
 ```
 
-Variants: `-D 'variant="red"'` (pillow-block column, oval shroud, V handlebars), `-D 'drive="direct"'` (geared motor on the auger), `-D show_panel=true`.
+Previews: `preview.png`, `preview-drivetrain.png` (two-stage belt close-up), `preview-red-direct-panel.png`. Variants: `-D belt_stages=1`, `-D 'variant="red"'` (pillow-block column, oval shroud, V handlebars), `-D 'drive="direct"'` (geared motor on the auger), `-D show_panel=true`.
 
 ## Layout
 

@@ -37,11 +37,11 @@ Reference machine: Practica's Zainer (reference design). Figures are quoted with
 | Target price | €1,300 | P1 |
 | Lifespan | ~5 years | T1 |
 | IP | "No formal IP rights" | T1 |
-| Drive | belt from engine at rear to large pulley on auger at front (photos) | MECHANICS.md |
+| Drive | two-stage V-belt: engine at rear → intermediate shaft at front → large pulley on auger; belts ~6–10:1 overall (est.) | photos, MECHANICS.md |
 | Mass | **TBD** | — |
-| Engine model / clutch / gearbox | **TBD** (GX-style look in photos) | — |
+| Engine model / clutch / gearbox | **TBD** (GX-style look in photos; extra ~1.2–4:1 reduction implied, see MECHANICS.md) | — |
 | Auger speed, torque, pitch, bit shape | **TBD** | — |
-| Pulley diameters, belt type | **TBD** (est. auger pulley 30–35 cm) | photos |
+| Pulley diameters, belt type | **TBD** (est. engine ~6–8 cm, intermediate ~15–18 cm, auger ~30 cm) | photos |
 | Frame material, tube sizes, overall length | **TBD** (est. ~1.35 m, steel tube) | photos |
 | Wheel size | **TBD** (est. ~40 cm pneumatic) | photos |
 

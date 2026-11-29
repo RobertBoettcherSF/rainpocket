@@ -5,8 +5,8 @@ For Robert's Dutch contact (who worked on the reference machine), or Practica â€
 ## Machine figures (all TBD in SPEC.md)
 
 1. Total mass, and mass of engine, frame, auger head.
-2. Engine model and rated power at working speed; centrifugal clutch? engine-side gearbox?
-3. Pulley diameters (engine, intermediate, auger), belt section and length; is the middle pulley an idler or a jackshaft?
+2. Engine model and rated power at working speed; centrifugal clutch? engine-side reduction (e.g. 2:1)? Is the spring belt tensioner the clutch? What does the horizontal rod with the black knob do?
+3. Pulley diameters of both belt stages (engine, intermediate large/small, auger), belt sections and lengths.
 4. Auger speed at work (rpm), measured torque or engine load, flight pitch and bit shape per soil type.
 5. Frame tube sizes and wall, overall length, track width, wheel/tyre size.
 6. How deep and wide do field pits really come out (spec 17â€“20 cm vs 11.84 cm measured)?
