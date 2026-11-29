@@ -75,9 +75,19 @@ Engine + fuel out; motor and pack in (pack removable for charging); frame tube w
 
 - Nobody within reach of the auger while it turns; the rope helper is designed out. The operator supervises from beside the cart with a **STOP button / dead-man** (latched: the machine only resumes after Reset).
 - Bumper or obstacle sensor: the machine stops and waits; it carries on 2 s after the obstacle is gone.
-- Stall (stone): reverse, retry, then limp mode or refuse the pit; never silent.
+- Stall (stone): reverse, retry, shift the pit 10 cm, then refuse the pit; never silent.
+- Stone throw: danger ring around the auger, skirt on the shroud, supervisor tag interlock (v0.4 simulation).
+- Slopes: tip-over margin checked before each pit; slow or refuse below the thresholds.
 - Shroud around the auger to keep the 360° spoil low; dust masks and ear protection still advised (electric is quieter, but the auger and soil are not).
 - Drip lines: refuse a pit rather than drill near a pipe.
+
+## v0.4 stability, stones and throw zone (estimates)
+
+- Support: two wheels on the axle (track 0.6 m, or the lateral spacing with drip) and a rear caster 0.62 m behind; auger 0.85 m ahead of the axle. CoG from column 15 kg (height rises with the lift), lift + outrigger 8 kg, auger motor 8 kg, chassis 64 kg, pack (45 kg LFP / 64 kg lead-acid). Static margin = shortest distance from the slope-shifted CoG to the support triangle; reserve = margin / CoG height. Thresholds 210 / 140 / 90 ‰ warn / slow / refuse.
+- Stones: a stone ≥ 80 mm does not come out of a Ø200 mm pit; after two reversals the pit moves 100 mm, then is skipped. Smaller stones are lifted out by the flight and can be thrown.
+- Throw: tip speed v = ω r = 3.0 m/s at 290 rpm (r = 0.1 m); ballistic range v²/g ≈ 0.9 m at 45° (1.04 m at 320 rpm). Danger zone 1.35 m without skirt; with the rubber skirt 0.60 m (it holds ~75 %, the rest leaves at half speed). The supervisor wears a position tag; the controller refuses to spin the auger while the tag is inside the zone (interlock, resumes 1 s after the zone is clear).
+- Bumper: bolted to the chassis — cross beam on the frame cross member behind the auger, side stays at ±(auger offset + shroud radius + 50 mm), braces from the rail fronts, drop plates and gussets; bar 550 mm ahead of the auger axis. Clearance self-test still passes.
+- Lift actuator stroke raised to 500 mm (150 mm lift + up to 150 mm ground gap + 180 mm depth).
 
 ## Reference design evolution
 

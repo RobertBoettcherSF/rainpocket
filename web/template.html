@@ -59,6 +59,9 @@
   #acap { font-size:15px; font-weight:600; min-height:40px; }
   #avals { display:grid; grid-template-columns:repeat(6, 1fr); gap:4px; margin:6px 0; font-variant-numeric:tabular-nums; }
   #avals div { background:#f6efe1; border-radius:6px; padding:4px 6px; font-size:11px; } #avals b { display:block; font-size:15px; }
+  #stressbox { left:50%; top:64px; transform:translateX(-50%); width:min(580px, calc(100% - 40px)); max-height:calc(100% - 100px); overflow:auto; display:none; z-index:8; }
+  #stressbox table { width:100%; border-collapse:collapse; margin-top:6px; } #stressbox td, #stressbox th { padding:3px 6px; border-bottom:1px solid #e6dcc8; text-align:right; } #stressbox td:first-child, #stressbox th:first-child { text-align:left; }
+  .s0 { color:#2f7d32; } .s1 { color:#c77700; } .s2 { color:#c75000; font-weight:700; } .s3 { color:#b3261e; font-weight:700; }
   @media (max-width: 760px) { #hud { width:46%; font-size:12px; } #ctl { width:46%; font-size:12px; } }
 </style>
 <script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js" } }</script>
@@ -138,6 +141,15 @@
     <tr><td data-t="remaining">Time remaining (est.)</td><td class="v" id="h_eta"></td></tr>
     <tr><td data-t="swaps">Pack swaps done / still needed</td><td class="v" id="h_swaps"></td></tr>
     <tr><td data-t="reversals">Stall reversals (stones)</td><td class="v" id="h_rev"></td></tr>
+    <tr><td data-t="hstab">Tip-over margin</td><td class="v" id="h_stab"></td></tr>
+    <tr><td data-t="hslope">Pitch / roll</td><td class="v" id="h_slope"></td></tr>
+    <tr><td data-t="hnear">Near-tip events / slope skips</td><td class="v" id="h_near"></td></tr>
+    <tr><td data-t="hpatch">Soil here</td><td class="v" id="h_patch"></td></tr>
+    <tr><td data-t="hrocks">Stones hit / shifted / skipped</td><td class="v" id="h_rocks"></td></tr>
+    <tr><td data-t="heject">Stones thrown / held by skirt</td><td class="v" id="h_eject"></td></tr>
+    <tr><td data-t="hinter">Interlock stops</td><td class="v" id="h_inter"></td></tr>
+    <tr><td data-t="hpos">Position error mean / max</td><td class="v" id="h_pos"></td></tr>
+    <tr><td data-t="hspc">Spacing error mean / max</td><td class="v" id="h_spc"></td></tr>
     <tr><td data-t="mass">Machine mass incl. pack</td><td class="v" id="h_mass"></td></tr>
   </table>
   <div class="note" data-t="disclaimer">Stand-in soil, motor and battery model: estimates, not measurements (docs/ENERGY.md). Packs start fully charged.</div>
@@ -156,16 +168,28 @@
     <button id="reset" data-t="resetbtn">Reset</button>
     <button id="bumper" data-t="bumperbtn">Obstacle</button>
   </div>
+  <div class="row"><button id="supin" data-t="supinbtn">Supervisor steps in</button></div>
   <label data-t="field">Field size</label>
   <select id="area"></select>
   <label data-t="soil">Soil</label>
   <select id="soil"></select>
+  <label data-t="moist">Soil moisture</label>
+  <select id="moist"></select>
+  <label data-t="terrain">Terrain</label>
+  <select id="rough"></select>
+  <label data-t="posn">Positioning</label>
+  <select id="gnss"></select>
+  <label class="toggle on" id="skirtlabel"><input type="checkbox" id="skirt" checked> <span data-t="skirt">Shroud skirt (catches thrown stones)</span></label>
   <label><span data-t="spacing">Pit spacing</span>: <b id="spacingv"></b></label>
   <input type="range" id="spacing" min="500" max="1000" step="50" value="700">
   <label data-t="pack">Battery</label>
   <select id="pack"></select>
   <label data-t="lateral">Lateral spacing (= track width)</label>
   <select id="lateral"></select>
+  <div class="row">
+    <select id="stressN" style="flex:0 0 64px"><option value="5">5</option><option value="20" selected>20</option><option value="50">50</option></select>
+    <button id="stress" data-t="stressbtn">Stress test (runs)</button>
+  </div>
   <div class="row">
     <button id="cam" data-t="cam">Camera: follow</button>
     <button id="sound" data-t="soundon">Sound on</button>
@@ -174,6 +198,14 @@
     <button id="debug" data-t="debug">Debug report (F9)</button>
   </div>
   <div class="note" data-t="help">Changing a setting restarts the field. STOP latches until Reset; Obstacle holds the bumper while pressed.</div>
+</div>
+<div id="stressbox" class="panel">
+  <div style="display:flex;gap:8px;align-items:center"><b style="flex:1" data-t="stresstitle">Stress test</b><button id="stressx" style="flex:0 0 auto;min-width:0">✕</button></div>
+  <div class="note" id="stressinfo"></div>
+  <div class="bar"><div id="b_stress" style="background:var(--accent)"></div></div>
+  <div id="stressres"></div>
+  <div class="note" data-t="stressnote"></div>
+  <div class="row"><button id="stresscancel" data-t="cancel">Cancel</button></div>
 </div>
 <div id="err"></div>
 <div id="stamp">__STAMP__</div>
@@ -332,10 +364,51 @@ const EXTRA = {
     vstep:"Durée de l’étape", vtime:"Temps simulé", valign:"Erreur d’alignement", vcur:"Courant batterie", vdepth:"Profondeur / levée", supervisor:"Superviseur (bouton d’arrêt)",
     safety:"Couche de sécurité active : " },
 };
+
+const EXTRA4 = {
+  en: { terrain:"Terrain", terrains:["Flat","Gentle (bumps)","Rough (bumps, furrows, ruts)","Steep (slopes up to ~8°)"], moist:"Soil moisture", moists:["Dry","Normal","Wet (after rain)"],
+    posn:"Positioning", posns:["RTK GNSS + wheel encoders","Wheel encoders only (drift)"], skirt:"Shroud skirt (catches thrown stones)",
+    supinbtn:"Supervisor steps in", supoutbtn:"Supervisor steps back", stressbtn:"Stress test (runs)", stresstitle:"Stress test: same field, random terrain / stones / soil", cancel:"Cancel",
+    hstab:"Tip-over margin", hslope:"Pitch / roll", hnear:"Near-tip events / slope skips", hpatch:"Soil here", patches:["soft","medium","hard"],
+    hrocks:"Stones hit / shifted / skipped", heject:"Stones thrown / held by skirt", hinter:"Interlock stops (person in zone)", hpos:"Position error mean / max", hspc:"Spacing error mean / max",
+    stabst:["stable","warning","slow","refuse"], totip:"to tip", maxthrow:"max", phases4:["Interlock: person in the danger zone","Shifting the pit (stone)"],
+    step8:"Stone", cap8:"Stone! Torque spike: the auger reverses and retries. A small stone comes out (the skirt catches most); a big one: lift, shift the pit 10 cm and try again; still stuck: skip the pit.",
+    sMetric:"Metric", sMean:"Mean", sWorst:"Worst", sPits:"Pits drilled", sHours:"Hours", sKwh:"Energy (kWh)", sRef:"Pits refused", sRocks:"Stones hit", sNear:"Near-tip events", sSwaps:"Pack swaps", sInter:"Interlock stops", sEject:"Stones thrown", sFault:"Runs not finished",
+    stressrun:"Run", stressof:"of", stressnote:"Each run uses a new random seed for terrain, stones and soil patches; the other settings are the ones in the panel. Runs in a background worker.", dzone:"danger zone" },
+  de: { terrain:"Gelände", terrains:["Eben","Leicht wellig (Buckel)","Rau (Buckel, Furchen, Spurrinnen)","Steil (Hänge bis ~8°)"], moist:"Bodenfeuchte", moists:["Trocken","Normal","Nass (nach Regen)"],
+    posn:"Positionierung", posns:["RTK-GNSS + Radencoder","Nur Radencoder (Drift)"], skirt:"Schürze am Bohrschutz (fängt Steine)",
+    supinbtn:"Aufsicht tritt heran", supoutbtn:"Aufsicht tritt zurück", stressbtn:"Stresstest (Läufe)", stresstitle:"Stresstest: gleiches Feld, zufälliges Gelände / Steine / Boden", cancel:"Abbrechen",
+    hstab:"Kippreserve", hslope:"Nicken / Rollen", hnear:"Beinahe-Kippen / Hang-Auslassungen", hpatch:"Boden hier", patches:["weich","mittel","hart"],
+    hrocks:"Steine getroffen / versetzt / ausgelassen", heject:"Steine geschleudert / von Schürze gehalten", hinter:"Verriegelungsstopps (Person in Zone)", hpos:"Positionsfehler Mittel / Max", hspc:"Abstandsfehler Mittel / Max",
+    stabst:["stabil","Warnung","langsam","verweigert"], totip:"bis Kippen", maxthrow:"max.", phases4:["Verriegelung: Person in der Gefahrenzone","Loch wird versetzt (Stein)"],
+    step8:"Stein", cap8:"Stein! Drehmomentspitze: der Bohrer dreht zurück und versucht es erneut. Ein kleiner Stein kommt heraus (die Schürze fängt die meisten); ein großer: anheben, Loch 10 cm versetzen, neu versuchen; steckt er weiter: Loch auslassen.",
+    sMetric:"Kennzahl", sMean:"Mittel", sWorst:"Schlechtester", sPits:"Löcher gebohrt", sHours:"Stunden", sKwh:"Energie (kWh)", sRef:"Löcher ausgelassen", sRocks:"Steine getroffen", sNear:"Beinahe-Kippen", sSwaps:"Akkuwechsel", sInter:"Verriegelungsstopps", sEject:"Steine geschleudert", sFault:"Nicht beendete Läufe",
+    stressrun:"Lauf", stressof:"von", stressnote:"Jeder Lauf nutzt einen neuen Zufalls-Seed für Gelände, Steine und Bodenflecken; die übrigen Einstellungen sind die im Bedienfeld. Läuft in einem Hintergrund-Worker.", dzone:"Gefahrenzone" },
+  es: { terrain:"Terreno", terrains:["Llano","Suave (baches)","Irregular (baches, surcos, rodadas)","Empinado (pendientes hasta ~8°)"], moist:"Humedad del suelo", moists:["Seco","Normal","Húmedo (tras lluvia)"],
+    posn:"Posicionamiento", posns:["GNSS RTK + codificadores de rueda","Solo codificadores (deriva)"], skirt:"Faldón en la protección (retiene piedras)",
+    supinbtn:"El supervisor se acerca", supoutbtn:"El supervisor se aparta", stressbtn:"Prueba de estrés (ejecuciones)", stresstitle:"Prueba de estrés: mismo campo, terreno / piedras / suelo aleatorios", cancel:"Cancelar",
+    hstab:"Margen antivuelco", hslope:"Cabeceo / balanceo", hnear:"Casi vuelcos / omitidos por pendiente", hpatch:"Suelo aquí", patches:["blando","medio","duro"],
+    hrocks:"Piedras golpeadas / desplazadas / omitidas", heject:"Piedras lanzadas / retenidas por el faldón", hinter:"Paradas por enclavamiento (persona en zona)", hpos:"Error de posición medio / máx.", hspc:"Error de espaciado medio / máx.",
+    stabst:["estable","aviso","lento","rechazo"], totip:"hasta volcar", maxthrow:"máx.", phases4:["Enclavamiento: persona en la zona de peligro","Desplazando el hoyo (piedra)"],
+    step8:"Piedra", cap8:"¡Piedra! Pico de par: la barrena invierte y reintenta. Una piedra pequeña sale (el faldón retiene la mayoría); una grande: subir, desplazar el hoyo 10 cm y reintentar; si sigue atascada: omitir el hoyo.",
+    sMetric:"Métrica", sMean:"Media", sWorst:"Peor", sPits:"Hoyos perforados", sHours:"Horas", sKwh:"Energía (kWh)", sRef:"Hoyos omitidos", sRocks:"Piedras golpeadas", sNear:"Casi vuelcos", sSwaps:"Cambios de batería", sInter:"Paradas por enclavamiento", sEject:"Piedras lanzadas", sFault:"Ejecuciones sin terminar",
+    stressrun:"Ejecución", stressof:"de", stressnote:"Cada ejecución usa una semilla aleatoria nueva para terreno, piedras y manchas de suelo; los demás ajustes son los del panel. Se ejecuta en un worker en segundo plano.", dzone:"zona de peligro" },
+  fr: { terrain:"Terrain", terrains:["Plat","Légèrement ondulé (bosses)","Accidenté (bosses, sillons, ornières)","Pentu (pentes jusqu’à ~8°)"], moist:"Humidité du sol", moists:["Sec","Normal","Humide (après la pluie)"],
+    posn:"Positionnement", posns:["GNSS RTK + codeurs de roue","Codeurs de roue seuls (dérive)"], skirt:"Jupe sur le carter (retient les pierres)",
+    supinbtn:"Le superviseur s’approche", supoutbtn:"Le superviseur recule", stressbtn:"Test de charge (séries)", stresstitle:"Test de charge : même champ, terrain / pierres / sol aléatoires", cancel:"Annuler",
+    hstab:"Marge anti-basculement", hslope:"Tangage / roulis", hnear:"Quasi-basculements / sautés pour pente", hpatch:"Sol ici", patches:["meuble","moyen","dur"],
+    hrocks:"Pierres touchées / décalées / sautées", heject:"Pierres projetées / retenues par la jupe", hinter:"Arrêts par verrouillage (personne dans la zone)", hpos:"Erreur de position moy. / max.", hspc:"Erreur d’espacement moy. / max.",
+    stabst:["stable","alerte","lent","refus"], totip:"avant basculement", maxthrow:"max.", phases4:["Verrouillage : personne dans la zone dangereuse","Décalage du poquet (pierre)"],
+    step8:"Pierre", cap8:"Pierre ! Pic de couple : la tarière s’inverse et réessaie. Une petite pierre sort (la jupe en retient la plupart) ; une grosse : relever, décaler le poquet de 10 cm et réessayer ; toujours bloquée : sauter le poquet.",
+    sMetric:"Mesure", sMean:"Moyenne", sWorst:"Pire", sPits:"Poquets forés", sHours:"Heures", sKwh:"Énergie (kWh)", sRef:"Poquets sautés", sRocks:"Pierres touchées", sNear:"Quasi-basculements", sSwaps:"Échanges de batterie", sInter:"Arrêts par verrouillage", sEject:"Pierres projetées", sFault:"Séries non terminées",
+    stressrun:"Série", stressof:"sur", stressnote:"Chaque série utilise une nouvelle graine aléatoire pour le terrain, les pierres et les zones de sol ; les autres réglages sont ceux du panneau. Exécuté dans un worker en arrière-plan.", dzone:"zone dangereuse" }
+};
+for (const l of Object.keys(EXTRA4)) Object.assign(T[l], EXTRA4[l]);
 for (const l of Object.keys(EXTRA)) Object.assign(T[l], EXTRA[l]);
 let lang = (new URLSearchParams(location.search).get("lang")) || (localStorage.getItem("rp-lang")) || "en";
 if (!T[lang]) lang = "en";
 const t = (k) => T[lang][k] ?? T.en[k];
+const phaseName = (ph) => ph >= 17 ? t("phases4")[ph - 17] : t("phases")[ph];
 const FLAGS = { en:"🇬🇧", de:"🇩🇪", es:"🇪🇸", fr:"🇫🇷" };
 const flagsDiv = document.getElementById("flags");
 for (const l of Object.keys(FLAGS)) { const b = document.createElement("button"); b.textContent = FLAGS[l]; b.title = l; b.onclick = () => { lang = l; localStorage.setItem("rp-lang", l); applyLang(); }; flagsDiv.append(b); }
@@ -344,11 +417,11 @@ for (const l of Object.keys(FLAGS)) { const b = document.createElement("button")
 const AREAS = [300, 2023, 5000, 10000];
 const LATERALS = [800, 1000, 1200, 1500];
 const SPEEDS = [1, 2, 5, 10, 30, 100, 300, 1000];
-const els = Object.fromEntries(["area","soil","spacing","pack","drip","lateral","speed","play","restart","stop","reset","bumper","cam","sound","debug"].map((k) => [k, document.getElementById(k)]));
+const els = Object.fromEntries(["area","soil","spacing","pack","drip","lateral","speed","play","restart","stop","reset","bumper","cam","sound","debug","rough","moist","gnss","skirt","supin","stress","stressN"].map((k) => [k, document.getElementById(k)]));
 function fillSelect(sel, labels, values, keep) { const v = keep ?? sel.value; sel.innerHTML = ""; labels.forEach((l, i) => { const o = document.createElement("option"); o.value = values[i]; o.textContent = l; sel.append(o); }); if (v !== "") sel.value = v; }
 const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
 let soundOn = localStorage.getItem("rp-sound") !== "off";
-let playing = !reduced, follow = true;
+let playing = !reduced, follow = true, supOn = false, stressLast = null;
 function applyLang() {
   document.documentElement.lang = lang === "en" ? "en-GB" : lang;
   document.querySelectorAll("[data-t]").forEach((e) => { e.textContent = t(e.dataset.t); });
@@ -356,6 +429,11 @@ function applyLang() {
   fillSelect(els.soil, t("soils"), [0,1,2], els.soil.value || "1");
   fillSelect(els.pack, t("packs"), [0,1,2], els.pack.value || "0");
   fillSelect(els.lateral, LATERALS.map((m) => (m/1000).toFixed(1) + " m"), LATERALS, els.lateral.value || "1000");
+  fillSelect(els.rough, t("terrains"), [0,1,2,3], els.rough.value || "2");
+  fillSelect(els.moist, t("moists"), [0,1,2], els.moist.value || "1");
+  fillSelect(els.gnss, t("posns"), [1,0], els.gnss.value || "1");
+  els.supin.textContent = supOn ? t("supoutbtn") : t("supinbtn");
+  if (typeof stressLast !== "undefined" && stressLast) renderStress(stressLast);
   els.play.textContent = playing ? t("pause") : t("play");
   els.cam.textContent = follow ? t("cam") : t("camO");
   els.sound.textContent = soundOn ? t("soundon") : t("soundoff");
@@ -377,7 +455,13 @@ async function loadAda() {
 const K = { phase:0, x:1, y:2, heading:3, speed:4, lift:5, depth:6, rpm:7, torque:8, power:9, current:10, left:11, packwh:12, usable:13,
   total:14, drill:15, drive:16, aux:17, time:18, work:19, done:20, refused:21, count:22, cols:23, rows:24, side:25, target:26,
   laterals:27, header:28, swaps:29, reversals:30, limp:31, batt:32, whpit:33, pph:34, eta:35, swapsNeeded:36, mass:37, offset:38,
-  depthCap:39, swapX:40, swapY:41, swapS:42, lateral:43, drip:44, mode:45, packMass:46, clearance:47, pitD:48, volts:49, align:50, ptimer:51 };
+  depthCap:39, swapX:40, swapY:41, swapS:42, lateral:43, drip:44, mode:45, packMass:46, clearance:47, pitD:48, volts:49, align:50, ptimer:51,
+  pitch:52, roll:53, margin:54, reserve:55, stab:56, nearTip:57, tipSkips:58, reachSkips:59, hardSkips:60, rocks:61, shifted:62, skipped:63,
+  eject:64, contained:65, ejR:66, ejDir:67, ejAng:68, ejV:69, ejX:70, ejY:71, supX:72, supY:73, supIn:74, interlocks:75, danger:76,
+  posMean:77, posMax:78, spMean:79, spMax:80, hA:81, hL:82, hR:83, hC:84, gap:85, patch:86, rough:87, moist:88, gnss:89, skirt:90,
+  errX:91, errY:92, cogH:93, slip:94, struck:95, retries:96, note:97, inspect:98, rockDepth:99, shiftPending:100, ejMax:101 };
+// v0.4: ground height (m) at a world point, from the Ada terrain model (the same function the core uses)
+const hAt = (x, z) => ada.rp_terrain(Math.round(x * 1000), Math.round(z * 1000)) / 1000;
 const G = (k) => ada.rp_get(K[k]);
 
 // ---------- three.js scene ----------
@@ -405,17 +489,32 @@ addEventListener("resize", resize); resize();
 const M = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.85, ...o });
 const mats = { soil: M(0xc9a46b), field: M(0xbf955c), pit: M(0x5a3d22), spoil: M(0xd8b47a), refused: M(0xb3261e), pending: M(0xa88250),
   steel: M(0x2b2b2e, { metalness: 0.4, roughness: 0.5 }), orange: M(0xe8701a), tyre: M(0x1c1c1c), hub: M(0x666a70, { metalness: 0.6, roughness: 0.4 }),
-  lfp: M(0x2e6b3a), lead: M(0x202020), pipe: M(0x050505, { roughness: 0.4 }), emitter: M(0x18a9d6, { emissive: 0x0a4d66 }), wet: M(0x6e4e2c), vest: M(0xd7e81c, { emissive: 0x2a3000 }), stripe: M(0xe8e8e8, { metalness: 0.3 }), trousers: M(0x2c3e50), hat: M(0xd9b26a), estopY: M(0xf2c200), estopR: M(0xd0201a), lift: M(0x8c949c, { metalness: 0.5, roughness: 0.35 }), shirt: M(0x3a75c4), skin: M(0x6b4423), cloth: M(0xd9a441), bumper: M(0xf2c200) };
+  lfp: M(0x2e6b3a), lead: M(0x202020), pipe: M(0x050505, { roughness: 0.4 }), emitter: M(0x18a9d6, { emissive: 0x0a4d66 }), wet: M(0x6e4e2c), vest: M(0xd7e81c, { emissive: 0x2a3000 }), stripe: M(0xe8e8e8, { metalness: 0.3 }), trousers: M(0x2c3e50), hat: M(0xd9b26a), estopY: M(0xf2c200), estopR: M(0xd0201a), lift: M(0x8c949c, { metalness: 0.5, roughness: 0.35 }), shirt: M(0x3a75c4), skin: M(0x6b4423), cloth: M(0xd9a441), bumper: M(0xf2c200), stone: M(0x8d877d, { roughness: 0.95 }), stoneDark: M(0x6f6a62, { roughness: 0.95 }), attempt: M(0x7a5634) };
+for (const k of ["pit", "pending", "refused", "wet", "attempt"]) Object.assign(mats[k], { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
 
 let world = null;   // per-field objects
 function buildField() {
   if (world) { scene.remove(world.group); world.group.traverse((o) => { if (o.geometry) o.geometry.dispose(); }); }
   const g = new THREE.Group(); scene.add(g);
   const side = G("side") / 1000, count = G("count");
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(side + 60, side + 60), mats.soil);
-  ground.userData.terrain = true; ground.rotation.x = -Math.PI / 2; ground.position.set(side / 2, -0.01, side / 2); ground.receiveShadow = true; g.add(ground);
-  const plot = new THREE.Mesh(new THREE.PlaneGeometry(side, side), mats.field);
-  plot.userData.terrain = true; plot.rotation.x = -Math.PI / 2; plot.position.set(side / 2, 0, side / 2); plot.receiveShadow = true; g.add(plot);
+  // v0.4 terrain: one mesh, heights from the Ada heightfield, colours from the soil patches
+  const TW = side + 60, x0 = side / 2 - TW / 2, n = Math.min(320, Math.ceil(TW / 0.35)), stp = TW / n;
+  const tpos = new Float32Array((n + 1) * (n + 1) * 3), tcol = new Float32Array((n + 1) * (n + 1) * 3);
+  const moist = G("moist"), wetF = moist === 2 ? 0.78 : moist === 0 ? 1.05 : 1;
+  const cPatch = [new THREE.Color(0xa47a49), new THREE.Color(0xbf955c), new THREE.Color(0xd3ad78)], cOut = new THREE.Color(0xc9a46b), c = new THREE.Color();
+  for (let j = 0, v = 0; j <= n; j++) for (let i = 0; i <= n; i++, v++) {
+    const x = x0 + i * stp, z = x0 + j * stp, y = hAt(x, z);
+    tpos.set([x, y, z], 3 * v);
+    const inPlot = x >= -0.3 && x <= side + 0.3 && z >= -0.3 && z <= side + 0.3;
+    c.copy(inPlot ? cPatch[ada.rp_soil_at(Math.round(x * 1000), Math.round(z * 1000))] : cOut).multiplyScalar(wetF * (1 + y * 0.5));
+    tcol.set([c.r, c.g, c.b], 3 * v);
+  }
+  const tidx = new Uint32Array(n * n * 6);
+  for (let j = 0, k = 0; j < n; j++) for (let i = 0; i < n; i++) { const a = j * (n + 1) + i, b = a + 1, d = a + n + 1, e = d + 1; tidx.set([a, d, b, b, d, e], k); k += 6; }
+  const tgeo = new THREE.BufferGeometry(); tgeo.setAttribute("position", new THREE.BufferAttribute(tpos, 3)); tgeo.setAttribute("color", new THREE.BufferAttribute(tcol, 3));
+  tgeo.setIndex(new THREE.BufferAttribute(tidx, 1)); tgeo.computeVertexNormals();
+  const ground = new THREE.Mesh(tgeo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }));
+  ground.name = "terrain"; ground.userData.terrain = true; ground.receiveShadow = true; g.add(ground);
   // pits: pending markers, drilled holes + spoil rings, refused crosses
   const r = G("pitD") / 2000;
   const disc = new THREE.CircleGeometry(r, 14); disc.rotateX(-Math.PI / 2);
@@ -423,40 +522,58 @@ function buildField() {
   const holes = new THREE.InstancedMesh(disc, mats.pit, count);
   const spoil = new THREE.InstancedMesh(new THREE.TorusGeometry(r * 1.35, r * 0.35, 5, 14).rotateX(Math.PI / 2), mats.spoil, count);
   const refused = new THREE.InstancedMesh(new THREE.BoxGeometry(r * 1.6, 0.01, 0.025), mats.refused, count);
+  const attempt = new THREE.InstancedMesh(disc, mats.attempt, count);          // v0.4: first try of a shifted / skipped pit
+  const pitStone = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(1, 0), mats.stoneDark, count);   // stone struck in that pit
   const m4 = new THREE.Matrix4(), hide = new THREE.Matrix4().makeScale(0, 0, 0);
   const pos = new Float32Array(count * 2);
   for (let i = 1; i <= count; i++) {
     const x = ada.rp_pit(i, 0) / 1000, y = ada.rp_pit(i, 1) / 1000; pos[2 * i - 2] = x; pos[2 * i - 1] = y;
-    m4.makeTranslation(x, 0.003, y); pend.setMatrixAt(i - 1, m4);
-    holes.setMatrixAt(i - 1, hide); spoil.setMatrixAt(i - 1, hide); refused.setMatrixAt(i - 1, hide);
+    m4.makeTranslation(x, hAt(x, y) + 0.003, y); pend.setMatrixAt(i - 1, m4);
+    for (const im of [holes, spoil, refused, attempt, pitStone]) im.setMatrixAt(i - 1, hide);
   }
-  for (const im of [pend, holes, spoil, refused]) { im.instanceMatrix.needsUpdate = true; im.frustumCulled = false; g.add(im); }
+  for (const im of [pend, holes, spoil, refused, attempt, pitStone]) { im.instanceMatrix.needsUpdate = true; im.frustumCulled = false; im.userData.terrain = true; g.add(im); }
+  // v0.4 stones near the surface (top within 40 mm), from the same seeded stone field the core drills into
+  const ncell = Math.ceil(side / 0.25), sv = [];
+  for (let ci = 0; ci <= ncell; ci++) for (let cj = 0; cj <= ncell; cj++) {
+    if (ada.rp_stone(ci, cj, 0) !== 1) continue;
+    const d = ada.rp_stone(ci, cj, 3); if (d >= 40) continue;
+    sv.push([ada.rp_stone(ci, cj, 1) / 1000, ada.rp_stone(ci, cj, 2) / 1000, d / 1000, ada.rp_stone(ci, cj, 4) / 2000]);
+  }
+  const stones = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(1, 0), mats.stone, Math.max(1, sv.length));
+  const q = new THREE.Quaternion(), e3 = new THREE.Euler(), sc = new THREE.Vector3(), tp = new THREE.Vector3();
+  sv.forEach(([x, z, d, rr], k) => { e3.set(k * 1.7, k * 2.3, k * 0.9); q.setFromEuler(e3); sc.set(rr, rr * 0.7, rr * 0.9); tp.set(x, hAt(x, z) + rr * 0.45 - d, z); m4.compose(tp, q, sc); stones.setMatrixAt(k, m4); });
+  stones.count = sv.length; stones.castShadow = true; stones.userData.terrain = true; stones.name = "surfaceStones"; g.add(stones);
+  // thrown stones that landed (filled by the ejection animation)
+  const landed = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(0.03, 0), mats.stoneDark, 300); landed.count = 0; landed.frustumCulled = false; landed.userData.terrain = true; g.add(landed);
   spoil.castShadow = true;
   // drip laterals with emitters, header pipe
   if (G("drip")) {
     const nl = G("laterals");
     // v0.3: bolder, darker pipes; emitters as bright drippers with a wet spot each
-    const pipeGeo = new THREE.CylinderGeometry(0.02, 0.02, side, 10).rotateZ(Math.PI / 2);
     const per = Math.ceil(side / 0.3) + 1;
     const emit = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.03, 0.03, 0.05, 10), mats.emitter, nl * per);
     const wet = new THREE.InstancedMesh(new THREE.CircleGeometry(0.11, 14).rotateX(-Math.PI / 2), mats.wet, nl * per);
-    let n = 0;
+    let n = 0; emit.userData.terrain = true; wet.userData.terrain = true;
     for (let k = 0; k < nl; k++) {
       const y = ada.rp_lateral_y(k) / 1000;
-      const p = new THREE.Mesh(pipeGeo, mats.pipe); p.position.set(side / 2, 0.02, y); p.castShadow = true; g.add(p);
-      for (let x = 0.15; x < side; x += 0.3) { m4.makeTranslation(x, 0.03, y); emit.setMatrixAt(n, m4); m4.makeTranslation(x, 0.002, y); wet.setMatrixAt(n, m4); n++; }
+      const pts = []; for (let x = 0; x <= side + 1e-6; x += 0.5) pts.push(new THREE.Vector3(x, hAt(x, y) + 0.02, y));
+      const p = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), pts.length * 2, 0.02, 8, false), mats.pipe); p.castShadow = true; p.name = "lateral"; g.add(p);
+      for (let x = 0.15; x < side; x += 0.3) { const hy = hAt(x, y); m4.makeTranslation(x, hy + 0.03, y); emit.setMatrixAt(n, m4); m4.makeTranslation(x, hy + 0.004, y); wet.setMatrixAt(n, m4); n++; }
     }
     emit.count = n; wet.count = n; g.add(wet, emit);
     const hx = G("header");
-    if (hx >= 0) { const h = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, side, 10).rotateX(Math.PI / 2), mats.pipe); h.position.set(hx / 1000, 0.035, side / 2); g.add(h); }
+    if (hx >= 0) { const X = hx / 1000, pts = []; for (let z = 0; z <= side + 1e-6; z += 0.5) pts.push(new THREE.Vector3(X, hAt(X, z) + 0.035, z));
+      const h = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), pts.length * 2, 0.035, 8, false), mats.pipe); h.name = "header"; g.add(h); }
   }
   // swap station: pack rack with spare packs (charging station deferred)
   const rack = new THREE.Group(); g.add(rack);
-  rack.position.set(G("swapX") / 1000 - 1.2, 0, G("swapY") / 1000 - 0.8);
+  rack.position.set(G("swapX") / 1000 - 1.2, 0, G("swapY") / 1000 - 0.8); rack.position.y = hAt(rack.position.x, rack.position.z);
   const shelf = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.05, 0.6), mats.steel); shelf.position.y = 0.4; rack.add(shelf);
   for (let k = 0; k < 3; k++) { const p = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.22, 0.22), G("packMass") === 64 ? mats.lead : mats.lfp); p.position.set(-0.4 + k * 0.4, 0.54, 0); p.castShadow = true; rack.add(p); }
   for (const sx of [-0.55, 0.55]) for (const sz of [-0.25, 0.25]) { const leg = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.4, 0.04), mats.steel); leg.position.set(sx, 0.2, sz); rack.add(leg); }
-  world = { group: g, pend, holes, spoil, refused, pos, count, side, scanFrom: 1, hide, m4 };
+  world = { group: g, pend, holes, spoil, refused, attempt, pitStone, landed, stones, nStones: sv.length, pos, count, side, scanFrom: 1, hide, m4, r };
+  for (const pr of projectiles) { scene.remove(pr.mesh); } projectiles.length = 0; lastEject = 0; lastContained = 0;
+  for (const a of arcs) scene.remove(a); arcs.length = 0;
 }
 function updatePits() {
   const target = G("target"), done = G("done") + G("refused");
@@ -466,14 +583,18 @@ function updatePits() {
   for (let i = world.scanFrom; i <= upTo; i++) {
     const s = ada.rp_pit(i, 2);
     if (s === 0) continue;
-    const x = world.pos[2 * i - 2], y = world.pos[2 * i - 1];
+    const gx = world.pos[2 * i - 2], gy = world.pos[2 * i - 1], note = ada.rp_pit(i, 5);
+    const x = gx + ada.rp_pit(i, 3) / 1000, y = gy + ada.rp_pit(i, 4) / 1000, m4 = world.m4, r = world.r;   // where it was actually drilled
     world.pend.setMatrixAt(i - 1, world.hide);
-    if (s === 1) { world.m4.makeTranslation(x, 0.004, y); world.holes.setMatrixAt(i - 1, world.m4); world.m4.makeTranslation(x, 0.012, y); world.spoil.setMatrixAt(i - 1, world.m4); }
-    else { world.m4.makeRotationY(Math.PI / 4).setPosition(x, 0.006, y); world.refused.setMatrixAt(i - 1, world.m4); }
+    if (s === 1) { const hy = hAt(x, y); m4.makeTranslation(x, hy + 0.004, y); world.holes.setMatrixAt(i - 1, m4); m4.makeTranslation(x, hy + 0.012, y); world.spoil.setMatrixAt(i - 1, m4); }
+    else { m4.makeRotationY(Math.PI / 4).setPosition(gx, hAt(gx, gy) + 0.008, gy); world.refused.setMatrixAt(i - 1, m4); }
+    if (note === 2 || note === 3) { m4.makeTranslation(gx, hAt(gx, gy) + 0.002, gy); world.attempt.setMatrixAt(i - 1, m4);              // first try + the stone in it
+      const rr = note === 3 ? 0.06 : 0.055; m4.compose(new THREE.Vector3(gx, hAt(gx, gy) + rr * 0.2, gy), new THREE.Quaternion().setFromEuler(new THREE.Euler(i, i * 2, 0)), new THREE.Vector3(rr, rr * 0.7, rr * 0.9)); world.pitStone.setMatrixAt(i - 1, m4); }
+    else if (note === 1) { const rr = 0.025; m4.compose(new THREE.Vector3(x + r * 1.9, hAt(x + r * 1.9, y) + 0.015, y), new THREE.Quaternion(), new THREE.Vector3(rr, rr * 0.7, rr)); world.pitStone.setMatrixAt(i - 1, m4); }
     changed = true;
     if (i === world.scanFrom) world.scanFrom = i + 1;
   }
-  if (changed) for (const im of [world.pend, world.holes, world.spoil, world.refused]) im.instanceMatrix.needsUpdate = true;
+  if (changed) for (const im of [world.pend, world.holes, world.spoil, world.refused, world.attempt, world.pitStone]) im.instanceMatrix.needsUpdate = true;
 }
 
 // ---------- the machine ----------
@@ -496,6 +617,26 @@ for (const s of [1, -1]) {
   const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.02, 0.095), mats.orange); w.add(spoke);
   w.position.set(0, 0.2, s * 0.3); wheels.push(w);
 }
+// v0.4 rear caster (the third ground contact for pitch / tip-over)
+const casterG = new THREE.Group(); casterG.position.set(-0.62, 0, 0); body.add(casterG);
+{ const fk = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.17, 0.08), mats.steel); fk.position.y = 0.13; fk.castShadow = true; casterG.add(fk);
+  const cw = new THREE.Mesh(new THREE.TorusGeometry(0.055, 0.02, 8, 18), mats.tyre); cw.position.y = 0.075; cw.castShadow = true; casterG.add(cw); }
+// v0.4 bumper: mounted on the CHASSIS (body-fixed) with a cross beam, side stays, braces and gussets.
+// Bar 1.40 m ahead of the axle = 0.55 m ahead of the auger axis; stays at 0.60 m either side of the centre line,
+// i.e. outside the shroud in drip mode (auger 0.35 m off-centre, shroud r 0.19). Mirrors hardware/rainpocket_cart.scad.
+const BUMP = { beamX: 0.55, stayZ: 0.6, barX: 1.4, barW: 1.32 };
+const bumperBrackets = [];
+const bk = (w, h, d, m, x, y, z, ry, name) => { const o = box(w, h, d, m, x, y, z); o.rotation.y = ry; o.name = name; bumperBrackets.push(o); return o; };
+bk(0.05, 0.05, 2 * BUMP.stayZ + 0.05, mats.steel, BUMP.beamX, 0.25, 0, 0, "bumperBeam");
+for (const sgn of [1, -1]) {
+  const sx0 = BUMP.beamX, sx1 = BUMP.barX - 0.03, sz = sgn * BUMP.stayZ;
+  bk(sx1 - sx0, 0.045, 0.045, mats.hub, (sx0 + sx1) / 2, 0.21, sz, 0, "bumperStay" + (sgn > 0 ? "L" : "R"));
+  const bx0 = 0.2, bz0 = sgn * 0.13, bx1 = BUMP.beamX, bz1 = sgn * (BUMP.stayZ - 0.05);
+  bk(Math.hypot(bx1 - bx0, bz1 - bz0), 0.035, 0.035, mats.steel, (bx0 + bx1) / 2, 0.24, (bz0 + bz1) / 2, -Math.atan2(bz1 - bz0, bx1 - bx0), "bumperBrace" + (sgn > 0 ? "L" : "R"));
+  bk(0.07, 0.07, 0.07, mats.hub, BUMP.beamX, 0.23, sz, 0, "bumperClamp" + (sgn > 0 ? "L" : "R"));
+  bk(0.1, 0.06, 0.012, mats.hub, BUMP.barX - 0.07, 0.2, sz - sgn * 0.035, sgn * Math.PI / 4, "bumperGusset" + (sgn > 0 ? "L" : "R"));
+}
+const bumper = box(0.06, 0.08, BUMP.barW, mats.bumper, BUMP.barX, 0.2, 0); bumper.name = "bumper";
 // auger head (child of cart, positioned each frame) with lift actuator
 const auger = new THREE.Group(); cart.add(auger);
 const augerSpin = new THREE.Group(); auger.add(augerSpin);
@@ -509,19 +650,15 @@ const shroud = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.16, 0.2, 20, 1,
 // the cutter and shroud; a yoke on the shaft-top cap carries the auger.
 const LIFT_SIDE = 0.23;
 const liftG = new THREE.Group(); cart.add(liftG);
-const liftPost = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.95, 0.04), mats.steel); liftPost.position.y = 0.73; liftG.add(liftPost);
-const liftBody = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.33, 12), mats.lift); liftBody.position.set(0, 1.0, 0); liftG.add(liftBody);
+const liftPost = new THREE.Mesh(new THREE.BoxGeometry(0.04, 1.0, 0.04), mats.steel); liftPost.position.y = 0.75; liftG.add(liftPost);
+const liftBody = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.33, 12), mats.lift); liftBody.position.set(0, 1.03, 0); liftG.add(liftBody);
 const liftRod = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, 1, 8), mats.hub); liftG.add(liftRod);
 const liftFoot = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.05), mats.steel); liftFoot.position.y = 0.25; liftG.add(liftFoot);
 const yoke = new THREE.Mesh(new THREE.BoxGeometry(1, 0.02, 0.035), mats.hub); cart.add(yoke);
 const outArm = new THREE.Mesh(new THREE.BoxGeometry(1, 0.05, 0.05), mats.steel); cart.add(outArm);     // along the heading, beside the column
 const outCross = new THREE.Mesh(new THREE.BoxGeometry(1, 0.05, 0.05), mats.steel); cart.add(outCross); // back to the frame, behind the shroud
-// v0.3.1 bumper: world-aligned like the auger, 0.5 m AHEAD of the auger axis, spanning frame and shroud;
-// arms run outside the shroud. (v0.3 and earlier: a body-fixed bar 5 cm ahead of the axis, i.e. through the auger.)
-const bumper = new THREE.Mesh(new THREE.BoxGeometry(1, 0.08, 0.06), mats.bumper); cart.add(bumper);
-const bumperArms = [0, 1].map(() => { const a = new THREE.Mesh(new THREE.BoxGeometry(1, 0.05, 0.05), mats.bumper); cart.add(a); return a; });
-for (const o of [outCross, bumper, ...bumperArms]) o.castShadow = true;
-bumperArms.forEach((a, i) => { a.name = "bumperArm" + i; }); outCross.name = "outCross";
+// (v0.3.1 hung the bumper world-aligned off the auger carriage; v0.4 bolts it to the chassis, see BUMP above.)
+outCross.castShadow = true; outCross.name = "outCross";
 for (const o of [liftPost, liftBody, liftRod, yoke, outArm]) o.castShadow = true;
 Object.entries({ railL, railR, bumper, post, axle, packLFP, liftPost, liftBody, liftRod, liftFoot, yoke, outArm, shroud, cap, pulley, shaft }).forEach(([k, o]) => { o.name = k; });
 // supervisor walking alongside: hi-vis vest, sun hat, stop pendant in hand, label
@@ -567,6 +704,48 @@ function stepDust(dt) { for (let i = 0; i < DUST; i++) { if (dustLife[i] <= 0) {
   dustLife[i] -= dt * 0.9; for (let a = 0; a < 3; a++) dustPos[3 * i + a] += dustVel[3 * i + a] * dt; dustVel[3 * i + 1] -= dt * 0.8; }
   dustGeo.attributes.position.needsUpdate = true; }
 
+// v0.4 danger zone ring around the auger (radius from the core: stone throw range + shroud) and thrown stones
+const RING_N = 96, ringPos = new Float32Array((RING_N + 1) * 6), ringIdx = [];
+for (let k = 0; k < RING_N; k++) { const a = 2 * k, b = a + 1, c2 = a + 2, d = a + 3; ringIdx.push(a, c2, b, b, c2, d); }
+const ringGeo = new THREE.BufferGeometry(); ringGeo.setAttribute("position", new THREE.BufferAttribute(ringPos, 3)); ringGeo.setIndex(ringIdx);
+const ringMat = new THREE.MeshBasicMaterial({ color: 0xff7a00, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false });
+const ring = new THREE.Mesh(ringGeo, ringMat); ring.frustumCulled = false; ring.userData.terrain = true; ring.name = "dangerRing"; ring.renderOrder = 2; scene.add(ring);
+function placeRing(ax, ay, R, inside, now) {
+  for (let k = 0; k <= RING_N; k++) { const a = k / RING_N * Math.PI * 2, cs = Math.cos(a), sn = Math.sin(a);
+    for (let j = 0; j < 2; j++) { const rr = R + (j ? 0.03 : -0.03), x = ax + cs * rr, z = ay + sn * rr; ringPos.set([x, hAt(x, z) + 0.02, z], (2 * k + j) * 3); } }
+  ringGeo.attributes.position.needsUpdate = true;
+  ringMat.color.setHex(inside ? 0xd0201a : 0xff7a00); ringMat.opacity = inside && !reduced ? 0.6 + 0.4 * Math.sin(now / 90) : 0.85;
+}
+const projectiles = []; let lastEject = 0, lastContained = 0;
+const projGeo = new THREE.DodecahedronGeometry(0.035, 0);
+const arcMat = new THREE.LineDashedMaterial({ color: 0xd0201a, dashSize: 0.06, gapSize: 0.04, transparent: true, opacity: 0.9 });
+const arcs = [];   // predicted ballistic path of each thrown stone, kept a few seconds
+function spawnEject() {
+  const dir = G("ejDir") * Math.PI / 180, ang = G("ejAng") * Math.PI / 180, v = G("ejV") / 1000;
+  const x0 = G("ejX") / 1000 + Math.cos(dir) * 0.1, z0 = G("ejY") / 1000 + Math.sin(dir) * 0.1, y0 = hAt(x0, z0) + 0.05;
+  const mesh = new THREE.Mesh(projGeo, mats.stoneDark); mesh.userData.terrain = true; mesh.castShadow = true; mesh.name = "thrownStone"; scene.add(mesh);
+  const pr = { mesh, x0, y0, z0, vx: v * Math.cos(ang) * Math.cos(dir), vz: v * Math.cos(ang) * Math.sin(dir), vy: v * Math.sin(ang), t: 0, range: G("ejR") / 1000 };
+  pr.T = 2 * pr.vy / 9.81 + 0.01; projectiles.push(pr);
+  const pts = []; for (let k = 0; k <= 24; k++) { const tt = pr.T * k / 24; pts.push(new THREE.Vector3(x0 + pr.vx * tt, y0 + pr.vy * tt - 4.905 * tt * tt, z0 + pr.vz * tt)); }
+  const arc = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), arcMat); arc.computeLineDistances(); arc.userData.terrain = true; arc.userData.life = 4; arc.name = "throwArc";
+  scene.add(arc); arcs.push(arc);
+  beep(1200, 0.06, 0.03);
+}
+function stepProjectiles(dt, realDt) {
+  for (let i = arcs.length - 1; i >= 0; i--) if (!projectiles.length && (arcs[i].userData.life -= realDt) <= 0) { scene.remove(arcs[i]); arcs[i].geometry.dispose(); arcs.splice(i, 1); }
+  for (let i = projectiles.length - 1; i >= 0; i--) {
+    const p = projectiles[i]; p.t += dt;
+    const x = p.x0 + p.vx * p.t, z = p.z0 + p.vz * p.t, y = p.y0 + p.vy * p.t - 4.905 * p.t * p.t;
+    p.mesh.position.set(x, y, z); p.mesh.rotation.set(p.t * 9, p.t * 7, 0);
+    const gy = hAt(x, z);
+    if (y <= gy + 0.02 && p.t > 0.02) {
+      scene.remove(p.mesh); projectiles.splice(i, 1);
+      if (world && world.landed.count < 300) { world.m4.makeTranslation(x, gy + 0.015, z); world.landed.setMatrixAt(world.landed.count++, world.m4); world.landed.instanceMatrix.needsUpdate = true; }
+      puff(x, z, 4);
+    }
+  }
+}
+
 // ---------- sound (soft, optional) ----------
 let actx = null;
 function beep(f, d = 0.08, v = 0.04) { if (!soundOn) return; try { actx ??= new AudioContext(); const o = actx.createOscillator(), g = actx.createGain();
@@ -574,19 +753,27 @@ function beep(f, d = 0.08, v = 0.04) { if (!soundOn) return; try { actx ??= new 
 
 // ---------- simulation control ----------
 let stopOn = false, bumperOn = false, spin = 0, wheelSpin = 0, lastDone = 0, lastSwaps = 0, lastPhase = -1;
+function applyOptions(demo) {
+  ada.rp_set_option(0, +els.rough.value); ada.rp_set_option(1, +els.moist.value); ada.rp_set_option(2, +els.gnss.value);
+  ada.rp_set_option(3, els.skirt.checked ? 1 : 0); ada.rp_set_option(4, demo ? 1 : 0);
+}
+function setSup(on) { supOn = on; ada.rp_set_sup_in(on ? 1 : 0); els.supin.classList.toggle("on", on); els.supin.textContent = on ? t("supoutbtn") : t("supinbtn"); }
 function configure() {
+  applyOptions(false); setSup(false);
   const ok = ada.rp_configure(+els.area.value, +els.spacing.value, els.drip.checked ? 1 : 0, +els.lateral.value, +els.soil.value, +els.pack.value, 7);
   if (!ok) showErr("configuration rejected by the Ada core");
   stopOn = false; els.stop.classList.remove("on"); ada.rp_set_stop(0);
   buildField(); lastDone = 0; lastSwaps = 0;
   ada.rp_start();
   const side = G("side") / 1000;
-  camera.position.set(-4, 5, G("y") / 1000 - 6); controls.target.set(0, 0, G("y") / 1000);
+  const h0 = hAt(0, G("y") / 1000); camera.position.set(-3.2, 3.6 + h0, G("y") / 1000 + 4.8); controls.target.set(0, h0, G("y") / 1000); zoomState.sim.goal = null;
   sun.shadow.camera.updateProjectionMatrix();
   overviewPose = { pos: new THREE.Vector3(side / 2, side * 1.1, -side * 0.35), tgt: new THREE.Vector3(side / 2, 0, side / 2) };
 }
 let overviewPose = null;
-for (const k of ["area", "soil", "pack", "drip", "lateral"]) els[k].addEventListener("change", configure);
+for (const k of ["area", "soil", "pack", "drip", "lateral", "rough", "moist", "gnss"]) els[k].addEventListener("change", configure);
+els.skirt.addEventListener("change", () => { ada.rp_set_option(3, els.skirt.checked ? 1 : 0); $("skirtlabel").classList.toggle("on", els.skirt.checked); });   // live: no restart
+els.supin.onclick = () => setSup(!supOn);
 els.drip.addEventListener("change", () => document.getElementById("driplabel").classList.toggle("on", els.drip.checked));
 els.spacing.addEventListener("input", () => { document.getElementById("spacingv").textContent = (els.spacing.value / 1000).toFixed(2) + " m"; });
 els.spacing.addEventListener("change", configure);
@@ -604,7 +791,8 @@ els.sound.onclick = () => { soundOn = !soundOn; localStorage.setItem("rp-sound",
 // ---------- report (F9, D-009) ----------
 let fps = 0;
 function report() {
-  const settings = { area_m2: +els.area.value, soil: +els.soil.value, pit_spacing_mm: +els.spacing.value, pack: +els.pack.value, drip: els.drip.checked, lateral_mm: +els.lateral.value, speed: SPEEDS[+els.speed.value], lang };
+  const settings = { area_m2: +els.area.value, soil: +els.soil.value, pit_spacing_mm: +els.spacing.value, pack: +els.pack.value, drip: els.drip.checked, lateral_mm: +els.lateral.value, speed: SPEEDS[+els.speed.value], lang,
+    terrain: +els.rough.value, moisture: +els.moist.value, rtk: els.gnss.value === "1", skirt: els.skirt.checked, supervisor_in: supOn, mode, stress: stressLast ? stressLast.summary : null };
   const state = ada ? Object.fromEntries(Object.keys(K).map((k) => [k, G(k)])) : null;
   const blob = new Blob([JSON.stringify({ app: "rainpocket", stamp: STAMP, time: new Date().toISOString(), settings, fps: Math.round(fps), errors, state, ua: navigator.userAgent }, null, 2)], { type: "application/json" });
   const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "rainpocket-report-" + STAMP.split(" ").join("_") + ".json"; a.click();
@@ -617,7 +805,7 @@ const $ = (id) => document.getElementById(id);
 const fmtT = (s) => { s = Math.max(0, Math.round(s)); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), ss = s % 60; return (h ? h + " h " : "") + String(m).padStart(h ? 2 : 1, "0") + " min " + (h ? "" : String(ss).padStart(2, "0") + " s"); };
 function hud() {
   const ph = G("phase"), limp = G("limp");
-  $("phase").textContent = t("phases")[ph] + (limp ? " · " + t("limp") : "");
+  $("phase").textContent = phaseName(ph) + (limp ? " · " + t("limp") : "");
   $("phase").className = "phase" + (ph >= 11 && ph <= 13 ? " bad" : ph === 8 || ph === 9 || limp ? " warn" : "");
   $("h_speed").textContent = (G("speed") / 1000).toFixed(2) + " m/s";
   $("h_rpm").textContent = G("rpm");
@@ -643,6 +831,16 @@ function hud() {
   $("h_eta").textContent = ph === 14 ? "—" : fmtT(G("eta"));
   $("h_swaps").textContent = G("swaps") + " / " + G("swapsNeeded");
   $("h_rev").textContent = G("reversals");
+  const stS = G("stab"), deg = (pm) => (Math.atan(pm / 1000) * 180 / Math.PI).toFixed(1) + "°";
+  $("h_stab").innerHTML = '<span class="s' + stS + '">' + G("margin") + " mm · " + deg(G("reserve")) + " " + esc(t("totip")) + " · " + esc(t("stabst")[stS]) + "</span>";
+  $("h_slope").textContent = deg(G("pitch")) + " / " + deg(G("roll"));
+  $("h_near").textContent = G("nearTip") + " / " + G("tipSkips");
+  $("h_patch").textContent = t("patches")[G("patch")] + " · " + t("moists")[G("moist")];
+  $("h_rocks").textContent = G("rocks") + " / " + G("shifted") + " / " + G("skipped");
+  $("h_eject").textContent = G("eject") + " / " + G("contained") + " (" + t("maxthrow") + " " + (G("ejMax") / 1000).toFixed(2) + " m)";
+  $("h_inter").innerHTML = G("interlocks") + (G("supIn") ? ' <span class="s3">⚠</span>' : "");
+  $("h_pos").textContent = (G("posMean") / 10).toFixed(1) + " / " + G("posMax") + " mm";
+  $("h_spc").textContent = (G("spMean") / 10).toFixed(1) + " / " + G("spMax") + " mm";
   $("h_mass").textContent = G("mass") + " kg";
 }
 
@@ -703,7 +901,7 @@ function loadMachine() {
   const jobs = [];
   for (const p of PARTS.parts) {
     const e = mparts[p.id] = { data: p, meshes: [], variantMeshes: [] };
-    for (const m of p.meshes) jobs.push(addMesh(p.id, m.file, m.explode, p.color, e.meshes));
+    for (const m of p.meshes) jobs.push(addMesh(p.id, m.file, m.explode, m.color || p.color, e.meshes));
     if (p.variant) for (const m of p.variant.meshes) jobs.push(addMesh(p.id, m.file, m.explode, p.id === "battery" ? "#222222" : p.color, e.variantMeshes));
     const b = document.createElement("button"); b.textContent = p.name; b.dataset.part = p.id; b.onclick = () => selectPart(p.id); $("mlist").append(b);
   }
@@ -771,10 +969,13 @@ $("bpimg").onclick = () => window.open($("bpimg").src, "_blank", "noopener");
 // --- actions: the Ada cycle, step by step ---
 const STEP_OF = { 1: 0, 7: 0, 10: 0, 2: 1, 3: 2, 15: 3, 4: 4, 5: 4, 6: 5, 16: 6 };
 let actPlaying = true, actStepping = false, actFrom = -1, actAcc = 0, actMs = 0, actStepStart = 0, actStep = -1, actDone = new Set();
-for (let i = 0; i < 7; i++) { const d = document.createElement("div"); d.id = "st" + i; $("steps").append(d); }
+for (let i = 0; i < 8; i++) { const d = document.createElement("div"); d.id = "st" + i; $("steps").append(d); }
+// v0.4: step 8 is the stone branch (reverse + retry, shift the pit, skip); it is shown only when a stone is struck
+function stepOf(ph) { if (ph === 18 || (ph === 5 && G("mode") === 3) || (ph === 6 && (G("shiftPending") || G("note") === 3))) return 7; return STEP_OF[ph]; }
 const AV = ["rpm", "torque", "vcur", "vdepth", "valign", "vstep"];
 for (const k of AV) { const d = document.createElement("div"); d.id = "av_" + k; $("avals").append(d); }
 function enterActions() {
+  applyOptions(true); setSup(false);
   ada.rp_configure(300, +els.spacing.value, els.drip.checked ? 1 : 0, +els.lateral.value, +els.soil.value, +els.pack.value, 7);
   stopOn = false; els.stop.classList.remove("on"); ada.rp_set_stop(0);
   buildField(); lastDone = 0; lastSwaps = 0; ada.rp_start();
@@ -782,11 +983,11 @@ function enterActions() {
   actionsHud();
 }
 function actionsHud() {
-  const ph = G("phase"), st = STEP_OF[ph];
+  const ph = G("phase"), st = stepOf(ph);
   if (st !== undefined && st !== actStep) { if (actStep >= 0) actDone.add(actStep); if (st === 0) actDone.clear(); actStep = st; actStepStart = actMs; }
-  const names = t("steps");
-  for (let i = 0; i < 7; i++) { const d = $("st" + i); d.textContent = (i + 1) + ". " + names[i]; d.className = i === actStep ? "cur" : actDone.has(i) ? "done" : ""; }
-  $("acap").textContent = st === undefined ? (ph === 0 ? "" : t("safety") + t("phases")[ph]) : t("caps")[st];
+  const names = [...t("steps"), t("step8")];
+  for (let i = 0; i < 8; i++) { const d = $("st" + i); d.textContent = (i + 1) + ". " + names[i]; d.className = i === actStep ? "cur" : actDone.has(i) ? "done" : ""; }
+  $("acap").textContent = st === undefined ? (ph === 0 ? "" : t("safety") + phaseName(ph)) : (st === 7 ? t("cap8") : t("caps")[st]);
   const lift = G("lift");
   const val = { rpm: [t("rpm"), G("rpm")], torque: [t("torque"), (G("torque") / 10).toFixed(1) + " Nm"],
     vcur: [t("vcur"), (G("current") / 1000).toFixed(1) + " A"], vdepth: [t("vdepth"), (lift < 0 ? -lift + " mm ↓" : lift + " mm ↑")],
@@ -795,33 +996,51 @@ function actionsHud() {
   $("a_play").textContent = actPlaying ? t("pause") : t("play");
 }
 $("a_play").onclick = () => { actPlaying = !actPlaying; actStepping = false; actionsHud(); };
-$("a_step").onclick = () => { actStepping = true; actPlaying = true; actFrom = STEP_OF[G("phase")]; };
+$("a_step").onclick = () => { actStepping = true; actPlaying = true; actFrom = stepOf(G("phase")); };
 $("a_restart").onclick = enterActions;
 function stepActions(dt) {
   if (!actPlaying) return;
   actAcc += dt * 1000 * +$("a_speed").value;
   while (actAcc >= 10) {
     actAcc -= 10; ada.rp_advance(10); actMs += 10;
-    const st = STEP_OF[G("phase")];
+    const st = stepOf(G("phase"));
     if (st !== undefined && st !== actStep) actionsHud();   // step clock starts exactly at the transition
     if (actStepping && st !== undefined && st !== actFrom) { actPlaying = false; actStepping = false; actAcc = 0; break; }
   }
 }
 
 // Places every moving mesh of the field / Actions scene from the Ada state.
-function placeMachine(dt, now, mult) {
+const _f = new THREE.Vector3(), _l = new THREE.Vector3(), _X = new THREE.Vector3(), _Y = new THREE.Vector3(), _Z = new THREE.Vector3(), _UP = new THREE.Vector3(0, 1, 0);
+const _Mt = new THREE.Matrix4(), _Mf = new THREE.Matrix4();
+let opYaw = 0, opWalk = 0; const opPrev = { x: 0, z: 0 };
+// flat = true places the machine on a level plane at y = 0 (the clearance self-test works in the chassis frame)
+function placeMachine(dt, now, mult, flat = false) {
     const ph = G("phase");
     const ax = G("x") / 1000, ay = G("y") / 1000, h = G("heading") * Math.PI / 180, lift = G("lift") / 1000;
     const drip = G("drip"), off = G("offset") / 1000, track = drip ? G("lateral") / 1000 : 0.6;
     // machine centre: behind the auger along the heading; sideways offset keeps the wheels off the drip line
     const front = 0.85, side = drip ? off : 0;
     const cx = ax - Math.cos(h) * front, cz = ay - Math.sin(h) * front - side;
-    cart.position.set(cx, 0, cz); cart.rotation.y = 0;
+    // v0.4: the chassis sits on the two wheel contacts and the rear caster; it pitches and rolls with the ground
+    const c = Math.cos(h), s = Math.sin(h), t2 = track / 2;
+    let hM = 0, hA = 0;
+    if (!flat) {
+      const hL = hAt(cx - s * t2, cz + c * t2), hR = hAt(cx + s * t2, cz - c * t2), hC = hAt(cx - 0.62 * c, cz - 0.62 * s);
+      hM = (hL + hR) / 2; hA = hAt(ax, ay);
+      _f.set(c, 0, s); _l.set(-s, 0, c);
+      _X.set(c, (hM - hC) / 0.62, s).normalize(); _Z.set(-s, (hL - hR) / track, c); _Y.crossVectors(_Z, _X).normalize(); _Z.crossVectors(_X, _Y);
+      _Mt.makeBasis(_X, _Y, _Z); _Mf.makeBasis(_f, _UP, _l).transpose(); _Mt.multiply(_Mf); cart.quaternion.setFromRotationMatrix(_Mt);
+    } else cart.quaternion.identity();
+    cart.position.set(cx, hM, cz);
     body.rotation.y = -h;
     wheels[0].position.z = track / 2; wheels[1].position.z = -track / 2; axle.scale.z = track + 0.1;
     // auger in world-aligned cart coords
-    auger.position.set(ax - cx, Math.max(lift, -0.4), ay - cz);
-    shroud.position.set(ax - cx, 0.1, ay - cz);
+    // the cutter tip sits at (local ground + lift); solve the cart-local height under the tilt
+    cart.updateMatrixWorld(true);
+    const me = cart.matrixWorld.elements, alx = ax - cx, alz = ay - cz;
+    const localY = (wy) => (wy - hM - me[1] * alx - me[9] * alz) / me[5];
+    auger.position.set(alx, flat ? Math.max(lift, -0.4) : localY(hA + Math.max(lift, -0.4)), alz);
+    shroud.position.set(alx, flat ? 0.1 : localY(hA + 0.1), alz);
     // lift actuator beside the column, on the side toward the cart centre line
     let px = cx - ax, pz = cz - ay; const along = px * Math.cos(h) + pz * Math.sin(h);
     px -= along * Math.cos(h); pz -= along * Math.sin(h);
@@ -829,7 +1048,7 @@ function placeMachine(dt, now, mult) {
     px /= pl; pz /= pl;
     const lx = ax - cx + px * LIFT_SIDE, lz = ay - cz + pz * LIFT_SIDE;
     liftG.position.set(lx, 0, lz);
-    const yokeY = auger.position.y + 0.665, bodyLow = 1.0 - 0.165;
+    const yokeY = auger.position.y + 0.665, bodyLow = 1.03 - 0.165;
     liftRod.scale.y = Math.max(0.02, bodyLow - yokeY); liftRod.position.y = (bodyLow + yokeY) / 2;
     yoke.position.set((ax - cx + lx) / 2, yokeY, (ay - cz + lz) / 2); yoke.scale.x = LIFT_SIDE; yoke.rotation.y = -Math.atan2(pz, px);
     // outrigger: one arm along the heading through the actuator foot (beside the column), one cross piece
@@ -839,18 +1058,20 @@ function placeMachine(dt, now, mult) {
     outArm.position.set(lx - dx * 0.425, 0.25, lz - dz * 0.425); outArm.scale.x = 0.85; outArm.rotation.y = rotD;
     const latL = sideOff - LIFT_SIDE, fwdX = front - 0.25;
     outCross.position.set(dx * fwdX + wx * latL / 2, 0.25, dz * fwdX + wz * latL / 2); outCross.scale.x = Math.max(0.05, Math.abs(latL) + 0.05); outCross.rotation.y = -Math.atan2(wz, wx);
-    // bumper 0.5 m ahead of the auger axis, from 0.3 m outside the cart line to 0.3 m beyond the auger line
-    const F = front + 0.5, lo = -0.3, hi = sideOff + 0.3;
-    bumper.position.set(dx * F + wx * (lo + hi) / 2, 0.2, dz * F + wz * (lo + hi) / 2); bumper.scale.x = hi - lo; bumper.rotation.y = -Math.atan2(wz, wx);
-    [lo, hi].forEach((lat, i) => { const a = bumperArms[i]; a.position.set(dx * (F + 0.62) / 2 + wx * lat, 0.2, dz * (F + 0.62) / 2 + wz * lat); a.scale.x = F - 0.62; a.rotation.y = rotD; });
     packLFP.visible = G("packMass") !== 64; packLead.visible = !packLFP.visible;
     spin += G("rpm") / 60 * 6.283 * dt * Math.min(mult, 3); augerSpin.rotation.y = spin;
     wheelSpin += G("speed") / 1000 / 0.2 * dt * Math.min(mult, 10); for (const w of wheels) w.rotation.z = -wheelSpin;
-    for (const o of [bumper, ...bumperArms]) o.material = bumperOn ? mats.refused : mats.bumper;
-    // operator walks on the other side of the machine
-    op.position.set(cx - Math.cos(h) * 0.6 + Math.sin(h) * (track / 2 + 0.6), 0, cz - Math.sin(h) * 0.6 - Math.cos(h) * (track / 2 + 0.6));
-    op.rotation.y = -h + Math.PI / 2; legs.rotation.x = G("speed") > 0 && !reduced ? Math.sin(now / 150) * 0.35 : 0; updateOpLabel();
-    return { ph, ax, ay, h, cx, cz, px, pz };
+    bumper.material = bumperOn ? mats.refused : mats.bumper;
+    // v0.4 supervisor: position tracked by the core (tag), walks on the other side or steps in to inspect
+    const sx = G("supX") / 1000, sz = G("supY") / 1000, mv = Math.hypot(sx - opPrev.x, sz - opPrev.z);
+    if (mv > 0.004 && mv < 2) { opYaw = Math.atan2(sx - opPrev.x, sz - opPrev.z); opWalk = 0.25; }
+    else if (opWalk <= 0 || mv >= 2) opYaw = Math.atan2(ax - sx, ay - sz);
+    opWalk -= dt; opPrev.x = sx; opPrev.z = sz;
+    op.position.set(sx, flat ? 0 : hAt(sx, sz), sz); op.rotation.y = opYaw;
+    legs.rotation.x = opWalk > 0 && !reduced ? Math.sin(now / 150) * 0.35 : 0; updateOpLabel();
+    const ringOn = !flat && [3, 15, 16, 4, 5, 6, 17].includes(ph);
+    ring.visible = ringOn; if (ringOn) placeRing(ax, ay, G("danger") / 1000, G("supIn") === 1, now);
+    return { ph, ax, ay, h, cx, cz, px, pz, hM, hA };
 }
 
 // ---------- clearance self-test (v0.3.1): nothing may pass through the auger's swept volume ----------
@@ -863,7 +1084,8 @@ function isYellow(m) { if (!m || !m.color) return false; const c = {}; m.color.g
 const r3 = (v) => [+v.x.toFixed(3), +v.y.toFixed(3), +v.z.toFixed(3)];
 function augerLinked(o) { for (let p = o; p; p = p.parent) if (p === auger || p === shroud || p === yoke || p.userData.terrain) return true; return false; }
 // Field / Actions scene: world bounding box of every other visible mesh vs both zones.
-function fieldClearance() {
+function fieldClearance(flatten = true) {
+  if (flatten) placeMachine(0, 0, 1, true);                   // chassis frame: level, ground at y = 0
   scene.updateMatrixWorld(true);
   const axis = new THREE.Vector3(); auger.getWorldPosition(axis);
   const hits = [], yellow = [];
@@ -876,10 +1098,12 @@ function fieldClearance() {
     }
     if (isYellow(o.material)) yellow.push({ name, min: r3(b.min), max: r3(b.max), dist: +Math.hypot(Math.max(b.min.x, Math.min(axis.x, b.max.x)) - axis.x, Math.max(b.min.z, Math.min(axis.z, b.max.z)) - axis.z).toFixed(3) });
   });
+  if (flatten) { placeMachine(0, 0, 1); scene.updateMatrixWorld(true); }
   return { axis: r3(axis), hits, yellow };
 }
 // Sweep a short field run through every drilling phase, both row directions.
-function fieldSweep(drip, maxS = 320) {
+function fieldSweep(drip, maxS = 320, rough = 0) {
+  for (const [k, v] of [[0, rough], [1, 1], [2, 1], [3, 1], [4, 0]]) ada.rp_set_option(k, v);
   ada.rp_configure(300, 700, drip, 1000, 1, 0, 7); buildField(); ada.rp_start();
   const CHECK = new Set([2, 3, 15, 4, 5, 6, 16]);
   const out = { drip, checks: 0, headings: new Set(), phases: new Set(), hits: [], yellow: {} };
@@ -889,8 +1113,8 @@ function fieldSweep(drip, maxS = 320) {
     const ph = G("phase");
     if (!CHECK.has(ph) || (ph === last && t % 25)) { last = ph; continue; }
     last = ph;
-    placeMachine(0, 0, 1);
-    const r = fieldClearance(); out.checks++; out.headings.add(G("heading")); out.phases.add(ph);
+    placeMachine(0, 0, 1, true);
+    const r = fieldClearance(false); out.checks++; out.headings.add(G("heading")); out.phases.add(ph);
     for (const h of r.hits) if (out.hits.length < 40) out.hits.push({ ...h, phase: ph, heading: G("heading"), lift: G("lift") });
     for (const y of r.yellow) if (!out.yellow[y.name] || y.dist < out.yellow[y.name].dist) out.yellow[y.name] = { ...y, phase: ph };
   }
@@ -928,19 +1152,140 @@ function machineClearance() {
   return hits;
 }
 
+// ---------- v0.4 zoom: proportional, smooth, clamped; fog and far plane follow the distance ----------
+const zoomState = { sim: { goal: null }, machine: { goal: null }, actMul: 1, actGoal: 1 };
+const clampN = (v, a, b) => Math.max(a, Math.min(b, v));
+function zoomLimits() {
+  if (mode === "machine") return [0.6, 8];
+  if (mode === "actions") return [0.8, 12];
+  const side = world ? world.side : 50; return [1.5, Math.max(60, side * 2.5 + 30)];
+}
+function wheelZoom(e) {
+  if (mode === "blue") return;
+  e.preventDefault(); e.stopPropagation();          // OrbitControls' own (step-per-event) wheel dolly never sees it
+  const dy = clampN(e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1), -150, 150);
+  const f = Math.exp(dy * 0.0012);                  // 100 px notch = x1.13; tiny trackpad deltas = tiny steps
+  if (mode === "actions") { zoomState.actGoal = clampN(zoomState.actGoal * f, 0.35, 4); return; }
+  const isM = mode === "machine", cam = isM ? mcam : camera, ctl = isM ? mcontrols : controls, z = zoomState[isM ? "machine" : "sim"];
+  const [lo, hi] = zoomLimits();
+  z.goal = clampN((z.goal ?? cam.position.distanceTo(ctl.target)) * f, lo, hi);
+}
+view.addEventListener("wheel", wheelZoom, { capture: true, passive: false });
+function applyZoom(dt) {
+  const isM = mode === "machine", cam = isM ? mcam : camera, ctl = isM ? mcontrols : controls, z = zoomState[isM ? "machine" : "sim"];
+  const [lo, hi] = zoomLimits(); ctl.minDistance = lo; ctl.maxDistance = hi;
+  const k = reduced ? 1 : 1 - Math.exp(-dt * 12);
+  if (z.goal != null && mode !== "actions") {
+    const off = cam.position.clone().sub(ctl.target), d = Math.max(1e-6, off.length());
+    const nd = Math.exp(Math.log(d) + (Math.log(z.goal) - Math.log(d)) * k);
+    cam.position.copy(ctl.target).add(off.multiplyScalar(nd / d));
+    if (Math.abs(nd - z.goal) < 1e-3 * z.goal) z.goal = null;
+  }
+  zoomState.actMul += (zoomState.actGoal - zoomState.actMul) * k;
+  if (!isM) {
+    const d = camera.position.distanceTo(controls.target), side = world ? world.side : 50;
+    scene.fog.near = Math.max(60, d * 1.5); scene.fog.far = Math.max(260, d * 4 + side * 1.5);
+    const far = Math.max(1000, d * 6 + side * 3); if (Math.abs(camera.far - far) > 1) { camera.far = far; camera.updateProjectionMatrix(); }
+  }
+}
+// test hook: fraction of a small off-screen render that is not background (0 = the scene vanished)
+const probeRT = new THREE.WebGLRenderTarget(96, 64);
+function viewProbe() {
+  const isM = mode === "machine", sc = isM ? mscene : scene, cam = isM ? mcam : camera, buf = new Uint8Array(96 * 64 * 4);
+  renderer.setRenderTarget(probeRT); renderer.render(sc, cam); renderer.readRenderTargetPixels(probeRT, 0, 0, 96, 64, buf); renderer.setRenderTarget(null);
+  const bg = sc.background, br = bg.r * 255, bgG = bg.g * 255, bb = bg.b * 255; let n = 0;
+  for (let i = 0; i < buf.length; i += 4) if (Math.abs(buf[i] - br) + Math.abs(buf[i + 1] - bgG) + Math.abs(buf[i + 2] - bb) > 24) n++;
+  return n / (96 * 64);
+}
+function viewDistance() { const isM = mode === "machine"; return (isM ? mcam : camera).position.distanceTo((isM ? mcontrols : controls).target); }
+
+// ---------- v0.4 stress test: N runs of the selected field with random seeds, in a Web Worker ----------
+function stressRun(a, s, seed) {
+  a.rp_init();
+  a.rp_set_option(0, s.rough); a.rp_set_option(1, s.moist); a.rp_set_option(2, s.gnss); a.rp_set_option(3, s.skirt); a.rp_set_option(4, 0);
+  if (!a.rp_configure(s.area, s.spacing, s.drip, s.lateral, s.soil, s.pack, seed)) return { seed, bad: 1 };
+  a.rp_start();
+  let n = 0, faults = 0;
+  while (a.rp_get(0) !== 14 && n < 400) { a.rp_advance(600000); n++; if (a.rp_get(0) === 13) { faults++; a.rp_press_reset(); } }
+  const g = (k) => a.rp_get(k);
+  return { seed, done: g(0) === 14 ? 1 : 0, pits: g(20), refused: g(21), hours: g(18) / 3600, kwh: g(14) / 10000, rocks: g(61), shifted: g(62), skipped: g(63),
+    near: g(57), tipSkips: g(58), swaps: g(29), inter: g(75), eject: g(64), faults, posMax: g(78), spMax: g(80) };
+}
+const STRESS_SRC = "const stressRun = " + stressRun.toString() + ";\n" +
+  "onmessage = async (e) => { try { const { b64, seeds, s } = e.data; const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));\n" +
+  "  const { instance } = await WebAssembly.instantiate(bytes, { env: { __gnat_put_exception() {} } }); const a = instance.exports;\n" +
+  "  for (let k = 0; k < seeds.length; k++) postMessage({ k, r: stressRun(a, s, seeds[k]) });\n" +
+  "} catch (err) { postMessage({ error: String(err) }); } };";
+let stressJob = null;
+function stressSettings() {
+  return { area: +els.area.value, spacing: +els.spacing.value, drip: els.drip.checked ? 1 : 0, lateral: +els.lateral.value, soil: +els.soil.value, pack: +els.pack.value,
+    rough: +els.rough.value, moist: +els.moist.value, gnss: +els.gnss.value, skirt: els.skirt.checked ? 1 : 0 };
+}
+const STRESS_ROWS = [["sPits", "pits", "min", 0], ["sHours", "hours", "max", 2], ["sKwh", "kwh", "max", 2], ["sRef", "refused", "max", 1], ["sRocks", "rocks", "max", 1],
+  ["sNear", "near", "max", 1], ["sSwaps", "swaps", "max", 1], ["sInter", "inter", "max", 1], ["sEject", "eject", "max", 1], ["sFault", "faults", "max", 1]];
+function stressSummary(res) {
+  const out = {};
+  for (const [, k, w] of STRESS_ROWS) { const v = res.map((r) => r[k]); out[k] = { mean: v.reduce((a, b) => a + b, 0) / Math.max(1, v.length), worst: w === "min" ? Math.min(...v) : Math.max(...v) }; }
+  out.notDone = res.filter((r) => !r.done).length; out.n = res.length; return out;
+}
+function renderStress(job) {
+  const { res, n, s } = job;
+  $("stressbox").style.display = "block";
+  $("b_stress").style.width = (100 * res.length / n) + "%";
+  $("stressinfo").textContent = (job.done ? "" : t("stressrun") + " " + Math.min(n, res.length + 1) + " " + t("stressof") + " " + n + " · ") +
+    t("areas")[AREAS.indexOf(s.area)] + " · " + (s.drip ? "💧 " : "") + t("soils")[s.soil] + " · " + t("terrains")[s.rough] + " · " + t("moists")[s.moist] + " · " + t("packs")[s.pack] + " · " + t("posns")[s.gnss ? 0 : 1];
+  if (!res.length) { $("stressres").innerHTML = ""; return; }
+  const sm = job.summary = stressSummary(res);
+  let h = "<table><tr><th>" + esc(t("sMetric")) + "</th><th>" + esc(t("sMean")) + "</th><th>" + esc(t("sWorst")) + "</th></tr>";
+  for (const [lab, k, , dp] of STRESS_ROWS) { if (k === "faults") { h += "<tr><td>" + esc(t(lab)) + "</td><td></td><td>" + sm.notDone + " / " + sm.n + "</td></tr>"; continue; }
+    h += "<tr><td>" + esc(t(lab)) + "</td><td>" + sm[k].mean.toFixed(dp) + "</td><td>" + sm[k].worst.toFixed(k === "pits" ? 0 : dp) + "</td></tr>"; }
+  $("stressres").innerHTML = h + "</table>";
+  $("stresscancel").style.display = job.done ? "none" : "";
+}
+function runStress(n = +els.stressN.value, s = stressSettings()) {
+  if (stressJob) stressJob.cancel();
+  const seeds = Array.from(crypto.getRandomValues(new Uint32Array(n)), (v) => 1 + (v % 2000000000));
+  const job = stressLast = { n, s, seeds, res: [], done: false, worker: null, via: "worker", t0: performance.now() };
+  let timer = null;
+  const got = (r) => { job.res.push(r); if (job.res.length >= n) { job.done = true; job.ms = Math.round(performance.now() - job.t0); job.worker?.terminate(); stressJob = null; } renderStress(job); };
+  const mainThread = async () => {   // fallback: one run per macrotask on a second instance (never blocks for more than one run)
+    job.via = "main"; const bytes = Uint8Array.from(atob(WASM_B64), (c) => c.charCodeAt(0));
+    const { instance } = await WebAssembly.instantiate(bytes, { env: { __gnat_put_exception() {} } });
+    const step = () => { if (job.cancelled || job.done) return; got(stressRun(instance.exports, s, seeds[job.res.length])); if (!job.done) timer = setTimeout(step, 0); };
+    step();
+  };
+  try {
+    const w = job.worker = new Worker(URL.createObjectURL(new Blob([STRESS_SRC], { type: "text/javascript" })));
+    w.onmessage = (e) => { if (e.data.error) { w.terminate(); job.worker = null; errors.push({ kind: "stress-worker", message: e.data.error }); mainThread(); } else got(e.data.r); };
+    w.onerror = (e) => { e.preventDefault(); w.terminate(); job.worker = null; mainThread(); };
+    w.postMessage({ b64: WASM_B64, seeds, s });
+  } catch (err) { mainThread(); }
+  stressJob = { cancel() { job.cancelled = true; job.worker?.terminate(); clearTimeout(timer); job.done = true; stressJob = null; renderStress(job); } };
+  renderStress(job);
+  return job;
+}
+els.stress.onclick = () => runStress();
+$("stresscancel").onclick = () => stressJob?.cancel();
+$("stressx").onclick = () => { stressJob?.cancel(); $("stressbox").style.display = "none"; };
+
 // ---------- frame ----------
 let last = performance.now(), fpsAcc = 0, fpsN = 0, hudT = 0;
 function frame(now) {
   const dt = Math.min(0.1, (now - last) / 1000); last = now;
   fpsAcc += dt; fpsN++; if (fpsAcc > 1) { fps = fpsN / fpsAcc; fpsAcc = 0; fpsN = 0; }
+  applyZoom(dt);
   if (mode === "machine") { stepMachine(dt); mcontrols.update(); renderer.render(mscene, mcam); requestAnimationFrame(frame); return; }
   if (mode === "blue") { requestAnimationFrame(frame); return; }
   const mult = mode === "actions" ? +$("a_speed").value : SPEEDS[+els.speed.value];
   if (mode === "actions") stepActions(dt);
   else if (playing && ada) ada.rp_advance(Math.min(600000, Math.round(dt * 1000 * mult)));
   if (ada) {
-    const { ph, ax, ay, h, cx, cz, px, pz } = placeMachine(dt, now, mult);
+    const { ph, ax, ay, h, cx, cz, px, pz, hM, hA } = placeMachine(dt, now, mult);
     if (ph === 5 && G("rpm") > 0) puff(ax, ay, Math.ceil(dt * 60));
+    const ej = G("eject"), ct = G("contained");
+    if (ej > lastEject) { if (lastEject >= 0) spawnEject(); } lastEject = ej;
+    if (ct > lastContained) { puff(ax, ay, 14); beep(300, 0.05, 0.03); } lastContained = ct;
+    stepProjectiles(dt * (mode === "actions" ? 0.35 : Math.min(1, mult)), dt);   // Actions: slow motion, keeps flying while paused
     if (DUST) stepDust(dt);
     updatePits();
     const d = G("done"), sw = G("swaps");
@@ -948,13 +1293,14 @@ function frame(now) {
     if (sw > lastSwaps) beep(880, 0.25);
     if (ph === 14 && lastPhase !== 14) { beep(660, 0.2); setTimeout(() => beep(990, 0.3), 220); }
     lastDone = d; lastSwaps = sw; lastPhase = ph;
-    sun.position.set(cx - 20, 40, cz - 10); sun.target.position.set(cx, 0, cz);
+    sun.position.set(cx - 20, 40 + hM, cz - 10); sun.target.position.set(cx, hM, cz);
     if (mode === "actions") {
       // three-quarter front view from outside: the lift actuator stands visibly beside the column
-      const goalT = new THREE.Vector3(ax, 0.4, ay), goalP = new THREE.Vector3(ax - px * 1.7 + Math.cos(h) * 1.5, 1.15, ay - pz * 1.7 + Math.sin(h) * 1.5);
+      const goalT = new THREE.Vector3(ax, 0.4 + hA, ay), goalP = new THREE.Vector3(ax - px * 1.7 + Math.cos(h) * 1.5, 1.15 + hA, ay - pz * 1.7 + Math.sin(h) * 1.5);
+      goalP.sub(goalT).multiplyScalar(zoomState.actMul).add(goalT);     // v0.4: wheel zoom in Actions scales the view distance
       controls.target.lerp(goalT, 0.12); camera.position.lerp(goalP, 0.08);
       hudT += dt; if (hudT > 0.05) { hudT = 0; actionsHud(); }
-    } else if (follow) { const goal = new THREE.Vector3(cx, 0, cz); const deltaT = goal.clone().sub(controls.target); if (deltaT.length() < 4) deltaT.multiplyScalar(0.2); controls.target.add(deltaT); camera.position.add(deltaT); }
+    } else if (follow) { const goal = new THREE.Vector3(cx, hM, cz); const deltaT = goal.clone().sub(controls.target); if (deltaT.length() < 4) deltaT.multiplyScalar(0.2); controls.target.add(deltaT); camera.position.add(deltaT); }
     hudT += dt; if (hudT > 0.1) { hudT = 0; hud(); }
   }
   controls.update();
@@ -973,9 +1319,14 @@ document.getElementById("speedv").textContent = SPEEDS[+els.speed.value] + "×";
 await loadAda();
 configure();
 window.rp = { ada, G, K, configure, report, errors, setMode, get mode() { return mode; },
-  machine: { get loaded() { return mLoaded; }, get total() { return mTotal; }, get selected() { return mSel; }, get explode() { return explodeT; }, screenPos: partScreenPos, select: selectPart },
+  machine: { get loaded() { return mLoaded; }, get total() { return mTotal; }, get selected() { return mSel; }, get explode() { return explodeT; }, screenPos: partScreenPos, select: selectPart, cam: mcam, ctl: mcontrols },
   actions: { get step() { return actStep; }, get playing() { return actPlaying; } },
-  clearance: { field: fieldClearance, sweep: fieldSweep, machine: machineClearance, place: () => placeMachine(0, 0, 1) } };   // test hook
+  clearance: { field: fieldClearance, sweep: fieldSweep, machine: machineClearance, place: () => placeMachine(0, 0, 1) },
+  view: { distance: viewDistance, limits: zoomLimits, probe: viewProbe, get camFar() { return camera.far; }, camera, controls, THREE },
+  stress: { run: runStress, get last() { return stressLast; } },
+  scene: { get stones() { return world ? world.nStones : 0; }, get landed() { return world ? world.landed.count : 0; }, get flying() { return projectiles.length; }, flight: () => projectiles.map((q) => q.t / q.T), get ringVisible() { return ring.visible; },
+    tilt() { const e = new THREE.Euler().setFromQuaternion(cart.quaternion, "YXZ"); return [e.x, e.z]; }, bumperParts: () => bumperBrackets.map((o) => o.name) },
+  setSup };   // test hook
 requestAnimationFrame(frame);
 </script>
 </body>

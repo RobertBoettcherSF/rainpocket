@@ -54,6 +54,19 @@ The controller drives back to the swap point when the pack holds only the return
 
 Split (no drip, LFP 100): drilling 3.30, driving 0.19, lift/electronics 0.39 kWh. (v0.3: includes the align and ready checks and a 95 kg machine.) With drip lines there is one pit row per lateral, so fewer pits; refused pits are the ones too close to the header pipe.
 
+## v0.4: rough ground, stones, soil patches (stand-in, **est.**)
+
+From `software/test.sh` (v0.4 core; flat table is the same field with stones, soil patches and RTK positioning):
+
+| Drip lines | Pack | Pits (refused) | Hours | kWh | Swaps | Stones hit / shifted / skipped |
+| --- | --- | --- | --- | --- | --- | --- |
+| no | LFP 100 Ah | 3,948 (21) | 6.21 | 3.92 | 0 | 85 / 37 / 21 |
+| no | LFP 50 Ah | 3,948 (21) | 6.31 | 3.90 | 1 | 85 / 37 / 21 |
+| no | 4 × 12 V car | 3,949 (20) | 6.59 | 3.97 | 2 | 82 / 36 / 20 |
+| 1.0 m laterals | LFP 100 Ah | 2,778 (57) | 4.28 | 2.74 | 0 | 46 / 24 / 12 |
+
+Stress test, 20 random seeds, rough ground: drip off mean (worst) 3,942 (3,935) pits, 6.20 (6.32) h, 3.92 (4.07) kWh; drip on 2,774 (2,763) pits, 4.29 (4.32) h, 2.76 (2.85) kWh. Ground roughness barely moves energy (climb term + local soil); stones cost refused pits, not kWh. Moisture factors (est.): dry crust ×1.3 torque, wet ×0.6 crust but ×1.4 rolling resistance and ×2 wheel slip.
+
 ## What would change these numbers
 
 Measured torque and energy per pit in real crust (phase 7), auger shape and speed of the reference machine, and daily working hours of a service provider.

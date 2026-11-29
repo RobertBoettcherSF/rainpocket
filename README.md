@@ -4,15 +4,15 @@ An open, **solar-electric, lighter** machine for drilling **zaï planting pits**
 
 **Live 3D simulation:** <https://robertboettchersf.github.io/rainpocket/> (the Ada core, compiled to WebAssembly, drives every number and every move; three.js draws it).
 
-- Status: **v0.3 machine viewer, blueprints, step-through** — on the live page: **Machine** (3D parts from the OpenSCAD model, exploded view, click a part for mass, size, rating, material, cost and whether each value is a reference figure or an estimate), **Blueprints** (dimensioned side/top/front and auger/drivetrain sheets, SVG + PDF), **Actions** (one pit step by step, values from the Ada state machine), plus the v0.2 field simulation. See [STATUS.md](STATUS.md).
+- Status: **v0.4 rough ground, stones, safety zone, stress test** — uneven seeded terrain with tip-over margin, stones (reverse / shift the pit / skip), stone-throw danger ring with supervisor interlock, soil patches and moisture, GNSS/encoder positioning error, a stress-test button, smooth clamped zoom and a chassis-mounted bumper. Before that, **v0.3 machine viewer, blueprints, step-through** — on the live page: **Machine** (3D parts from the OpenSCAD model, exploded view, click a part for mass, size, rating, material, cost and whether each value is a reference figure or an estimate), **Blueprints** (dimensioned side/top/front and auger/drivetrain sheets, SVG + PDF), **Actions** (one pit step by step, values from the Ada state machine), plus the v0.2 field simulation. See [STATUS.md](STATUS.md).
 - Spec sheet (every figure with its source; unknowns marked TBD): [docs/SPEC.md](docs/SPEC.md)
 - Energy budget (estimates labelled): [docs/ENERGY.md](docs/ENERGY.md)
 - Drivetrain and reference design evolution: [docs/MECHANICS.md](docs/MECHANICS.md)
 - Plan (phases 0–7): [docs/PLAN.md](docs/PLAN.md) · Open questions: [docs/QUESTIONS.md](docs/QUESTIONS.md)
 
-## Self-driving cycle (v0.3)
+## Self-driving cycle (v0.4)
 
-drive → slow approach → stop on the pit (wheel encoders) → align (the auger carriage corrects the encoder error) → lower auger (electric lift; manual seesaw kept as fallback) → drill → lift → ready check (auger up, rpm 0) → drive. Safety layers, highest first: STOP button / dead-man (latched until Reset), bumper or obstacle (wait, then carry on), stall → reverse → retry, limp mode, low battery → drive back to the swap point. With **drip irrigation** the cart straddles one lateral (track width = lateral spacing, 0.8–1.5 m) and drills one row beside it; pits that would come too close to a pipe (the header) are refused, never drilled.
+drive → slow approach → stop on the pit (wheel encoders) → align (the auger carriage corrects the encoder error) → lower auger (electric lift; manual seesaw kept as fallback) → drill → lift → ready check (auger up, rpm 0) → drive. v0.4: a stone stalls the auger → reverse and retry → shift the pit 10 cm → skip; on a slope the tip-over margin slows or stops the machine; the auger stops while anyone is inside the stone-throw danger zone. Safety layers, highest first: STOP button / dead-man (latched until Reset), bumper or obstacle (wait, then carry on), stall → reverse → retry, limp mode, low battery → drive back to the swap point. With **drip irrigation** the cart straddles one lateral (track width = lateral spacing, 0.8–1.5 m) and drills one row beside it; pits that would come too close to a pipe (the header) are refused, never drilled.
 
 ## Power
 
