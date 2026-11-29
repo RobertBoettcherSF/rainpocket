@@ -1,5 +1,17 @@
 # Status
 
+## v0.3.1 — nothing passes through the auger (2026-11-29)
+
+- Bug (Robert, live v0.3 d15b0bf): "the yellow bar is still in the driller". It was the sim's **front bumper**: a yellow 0.7 m bar fixed to the rotating body 50 mm ahead of the auger axis, so it ran straight through the column (drip off) or ended at the shroud (drip on, the "yellow block at the base"). The "yellow rod on top of the column" in Actions was the yellow lift-actuator body 230 mm beside the column, seen exactly edge-on because the Actions camera looked along the column–actuator line. The v0.3 fix only moved the actuator and was checked by eye; the bumper (from v0.2) was never tested against the auger.
+- Fix (one scene builder `placeMachine` serves Field and Actions; Machine/Blueprints come from the SCAD):
+  - Bumper now world-aligned like the auger, 0.5 m ahead of the axis (matches the SCAD bumper, 490 mm ahead), arms outside the shroud.
+  - Outrigger arm runs along the heading beside the column plus a cross piece behind the shroud (the old diagonal arm crossed the cutter path with drip off).
+  - Lift actuator grey (sim, `parts_src.json`, viewer, blueprints) so no yellow part sits near the column; Actions camera three-quarter front so the actuator reads as beside the column.
+  - SCAD: the manual belt-clutch lever rod is only built when `autonomy=false`; with the pit offset it crossed over the auger head (Machine view).
+- Self-test: `rp.clearance` — zone A (Ø200 mm cutter path, −0.20…+0.51 m) and zone B (Ø320 mm drive head, up to 150 mm above the lifted column top) around the auger axis. Field and Actions: every visible non-auger mesh's world box at phases 2, 3, 15, 4, 5, 6, 16, both row directions, drip on and off (~1,400 checks each); Actions also at every step; Machine: every STL triangle edge sampled at 10 mm, both battery variants. `tools/smoke_web.py` fails on any hit (11 failures on the v0.3 page, 0 now).
+- Smoke: `software/test.sh` → `smoke: 46 ok`, 0 warnings. Browser: `tools/smoke_web.py` → 44 checks ok, 0 console errors.
+- Test: (link follows)
+
 ## v0.3 — machine viewer, blueprints, step-through (2026-11-29)
 
 - Done: page tabs **Field simulation / Machine / Blueprints / Actions**.

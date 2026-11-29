@@ -293,9 +293,11 @@ module drive_train() {
                 translate([tensioner_x, inter_big_d/2 + tensioner_d/2 - 5, belt1_z - 20]) cylinder(d = 15, h = 6);
                 translate([tensioner_x + 120, rail_gap/2, belt1_z - 20]) cylinder(d = 15, h = 6);
             }
-            color(steel) hull() { // lever rod forward to the operator
+            // manual build only: lever rod forward to the operator. On the self-driving build the clutch is
+            // spring-engaged and the rod would cross over the auger column (it is offset by pit_offset), so it is omitted.
+            if (!autonomy) color(steel) hull() {
                 translate([tensioner_x, inter_big_d/2 + tensioner_d/2 - 5, belt1_z - 30]) sphere(d = 10);
-                translate([post_x + 20, 60, post_h - 150]) sphere(d = 10);
+                translate([post_x + 20, 60 - auger_y, post_h - 150]) sphere(d = 10);
             }
             color([0.6, 0.6, 0.2]) for (i = [0:5]) // spring stand-in
                 translate([tensioner_x + 20 + i*14, rail_gap/2 - 20, belt1_z - 20]) rotate([0, 90, 0]) cylinder(d = 14, h = 6);

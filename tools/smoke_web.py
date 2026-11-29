@@ -70,6 +70,18 @@ with sync_playwright() as p:
     pg.click("#cam"); pg.wait_for_timeout(800)
     shot(pg, "field-overview")
     pg.click("#cam")
+    # --- clearance: nothing but the auger may enter its swept cylinder (v0.3.1) ---
+    def sweep_checks(where):
+        for drip in (0, 1):
+            r = E("rp.clearance.sweep(%d)" % drip)
+            names = sorted({"%s/%s@ph%d" % (h["name"], h["zone"], h["phase"]) for h in r["hits"]})
+            check(not r["hits"], "%s drip %s: no mesh in the auger swept cylinder (%d checks, phases %s, headings %s) %s"
+                  % (where, "on" if drip else "off", r["checks"], sorted(r["phases"]), sorted(r["headings"]), names))
+            check(set(r["phases"]) >= {2, 3, 15, 4, 5, 6, 16} and {0, 180} <= set(r["headings"]), "%s drip %d sweep covers all drilling phases and both row directions" % (where, drip))
+            near = {k: v["dist"] for k, v in r["yellow"].items() if v["dist"] < 0.2}
+            check(not near, "%s drip %d: no yellow/amber mesh within 0.2 m of the auger axis %s" % (where, drip, near))
+        E("rp.configure()")
+    sweep_checks("field")
     # --- machine viewer ---
     pg.click("#tab_machine")
     pg.wait_for_function("rp.machine.total > 0 && rp.machine.loaded === rp.machine.total", timeout=30000)
@@ -89,6 +101,10 @@ with sync_playwright() as p:
     check("car batteries" in pg.inner_text("#mdata"), "car-battery variant data")
     pg.click("#explode"); pg.wait_for_timeout(1500)
     check(E("rp.machine.explode") == 0, "assembles again")
+    for v in ("car batteries", "LFP pack"):
+        hits = E("rp.clearance.machine()")
+        check(not hits, "machine (%s): no part samples in the auger swept cylinder %s" % (v, hits))
+        pg.click("#mbatt"); pg.wait_for_timeout(200)
     # --- blueprints ---
     pg.click("#tab_blue")
     for sheet in ("side", "top", "front", "detail"):
@@ -110,12 +126,14 @@ with sync_playwright() as p:
     pg.click("#a_step"); pg.wait_for_function("!rp.actions.playing", timeout=20000)
     s1 = E("rp.actions.step")
     check(s1 != s0, "Step advances to the next step (%d -> %d)" % (s0, s1))
-    seen = set()
+    seen = set(); act_hits = []
     for f in os.listdir(shots):
         if f.endswith(".png.done"): os.remove(os.path.join(shots, f))
     for _ in range(9):
         pg.click("#a_step"); pg.wait_for_function("!rp.actions.playing", timeout=20000)
         seen.add(E("rp.actions.step"))
+        ah = E("rp.clearance.field().hits")
+        if ah: act_hits.append((E("rp.actions.step"), ah))
         if E("rp.actions.step") == 4 and not os.path.exists(os.path.join(shots, "actions" + tag + ".png.done")):
             pg.click("#a_play"); pg.wait_for_function("rp.G('phase') === 5 && rp.G('lift') < -60", timeout=20000)
             pg.click("#a_play"); pg.wait_for_timeout(400); shot(pg, "actions")
@@ -124,7 +142,9 @@ with sync_playwright() as p:
     check(seen >= {0, 1, 2, 3, 4, 5, 6} - {s0, s1} and len(seen | {s0, s1}) == 7, "all 7 steps visited: %s" % sorted(seen | {s0, s1}))
     for f in os.listdir(shots):
         if f.endswith(".png.done"): os.remove(os.path.join(shots, f))
+    check(not act_hits, "actions: no mesh in the auger swept cylinder at any step %s" % act_hits[:3])
     check("Nm" in pg.inner_text("#avals") and pg.inner_text("#acap").strip() != "", "live values and caption")
+    sweep_checks("actions")
     pg.click("#tab_sim"); pg.wait_for_timeout(500)
     check(E("rp.mode") == "sim" and E("rp.G('count')") > 1000, "back to the field")
     for l in ("de", "es", "fr", "en"):

@@ -405,7 +405,7 @@ addEventListener("resize", resize); resize();
 const M = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.85, ...o });
 const mats = { soil: M(0xc9a46b), field: M(0xbf955c), pit: M(0x5a3d22), spoil: M(0xd8b47a), refused: M(0xb3261e), pending: M(0xa88250),
   steel: M(0x2b2b2e, { metalness: 0.4, roughness: 0.5 }), orange: M(0xe8701a), tyre: M(0x1c1c1c), hub: M(0x666a70, { metalness: 0.6, roughness: 0.4 }),
-  lfp: M(0x2e6b3a), lead: M(0x202020), pipe: M(0x050505, { roughness: 0.4 }), emitter: M(0x18a9d6, { emissive: 0x0a4d66 }), wet: M(0x6e4e2c), vest: M(0xd7e81c, { emissive: 0x2a3000 }), stripe: M(0xe8e8e8, { metalness: 0.3 }), trousers: M(0x2c3e50), hat: M(0xd9b26a), estopY: M(0xf2c200), estopR: M(0xd0201a), lift: M(0xe0b21b), shirt: M(0x3a75c4), skin: M(0x6b4423), cloth: M(0xd9a441), bumper: M(0xf2c200) };
+  lfp: M(0x2e6b3a), lead: M(0x202020), pipe: M(0x050505, { roughness: 0.4 }), emitter: M(0x18a9d6, { emissive: 0x0a4d66 }), wet: M(0x6e4e2c), vest: M(0xd7e81c, { emissive: 0x2a3000 }), stripe: M(0xe8e8e8, { metalness: 0.3 }), trousers: M(0x2c3e50), hat: M(0xd9b26a), estopY: M(0xf2c200), estopR: M(0xd0201a), lift: M(0x8c949c, { metalness: 0.5, roughness: 0.35 }), shirt: M(0x3a75c4), skin: M(0x6b4423), cloth: M(0xd9a441), bumper: M(0xf2c200) };
 
 let world = null;   // per-field objects
 function buildField() {
@@ -413,9 +413,9 @@ function buildField() {
   const g = new THREE.Group(); scene.add(g);
   const side = G("side") / 1000, count = G("count");
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(side + 60, side + 60), mats.soil);
-  ground.rotation.x = -Math.PI / 2; ground.position.set(side / 2, -0.01, side / 2); ground.receiveShadow = true; g.add(ground);
+  ground.userData.terrain = true; ground.rotation.x = -Math.PI / 2; ground.position.set(side / 2, -0.01, side / 2); ground.receiveShadow = true; g.add(ground);
   const plot = new THREE.Mesh(new THREE.PlaneGeometry(side, side), mats.field);
-  plot.rotation.x = -Math.PI / 2; plot.position.set(side / 2, 0, side / 2); plot.receiveShadow = true; g.add(plot);
+  plot.userData.terrain = true; plot.rotation.x = -Math.PI / 2; plot.position.set(side / 2, 0, side / 2); plot.receiveShadow = true; g.add(plot);
   // pits: pending markers, drilled holes + spoil rings, refused crosses
   const r = G("pitD") / 2000;
   const disc = new THREE.CircleGeometry(r, 14); disc.rotateX(-Math.PI / 2);
@@ -482,7 +482,6 @@ const body = new THREE.Group(); cart.add(body);
 const box = (w, h, d, m, x, y, z) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); o.castShadow = true; body.add(o); return o; };
 const railL = box(1.3, 0.05, 0.05, mats.steel, 0, 0.23, 0.13), railR = box(1.3, 0.05, 0.05, mats.steel, 0, 0.23, -0.13);
 box(0.05, 0.05, 0.31, mats.steel, 0.6, 0.23, 0); box(0.05, 0.05, 0.31, mats.steel, -0.62, 0.23, 0);
-const bumper = box(0.06, 0.08, 0.7, mats.bumper, 0.9, 0.2, 0);
 const post = box(0.04, 0.75, 0.04, mats.steel, -0.65, 0.6, 0); box(0.04, 0.04, 0.5, mats.steel, -0.65, 0.97, 0);
 const axle = box(0.04, 0.04, 1, mats.steel, 0, 0.2, 0);
 const packLFP = box(0.32, 0.22, 0.24, mats.lfp, -0.15, 0.37, 0);
@@ -515,8 +514,16 @@ const liftBody = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.33, 12)
 const liftRod = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, 1, 8), mats.hub); liftG.add(liftRod);
 const liftFoot = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.05), mats.steel); liftFoot.position.y = 0.25; liftG.add(liftFoot);
 const yoke = new THREE.Mesh(new THREE.BoxGeometry(1, 0.02, 0.035), mats.hub); cart.add(yoke);
-const outArm = new THREE.Mesh(new THREE.BoxGeometry(1, 0.05, 0.05), mats.steel); cart.add(outArm);
+const outArm = new THREE.Mesh(new THREE.BoxGeometry(1, 0.05, 0.05), mats.steel); cart.add(outArm);     // along the heading, beside the column
+const outCross = new THREE.Mesh(new THREE.BoxGeometry(1, 0.05, 0.05), mats.steel); cart.add(outCross); // back to the frame, behind the shroud
+// v0.3.1 bumper: world-aligned like the auger, 0.5 m AHEAD of the auger axis, spanning frame and shroud;
+// arms run outside the shroud. (v0.3 and earlier: a body-fixed bar 5 cm ahead of the axis, i.e. through the auger.)
+const bumper = new THREE.Mesh(new THREE.BoxGeometry(1, 0.08, 0.06), mats.bumper); cart.add(bumper);
+const bumperArms = [0, 1].map(() => { const a = new THREE.Mesh(new THREE.BoxGeometry(1, 0.05, 0.05), mats.bumper); cart.add(a); return a; });
+for (const o of [outCross, bumper, ...bumperArms]) o.castShadow = true;
+bumperArms.forEach((a, i) => { a.name = "bumperArm" + i; }); outCross.name = "outCross";
 for (const o of [liftPost, liftBody, liftRod, yoke, outArm]) o.castShadow = true;
+Object.entries({ railL, railR, bumper, post, axle, packLFP, liftPost, liftBody, liftRod, liftFoot, yoke, outArm, shroud, cap, pulley, shaft }).forEach(([k, o]) => { o.name = k; });
 // supervisor walking alongside: hi-vis vest, sun hat, stop pendant in hand, label
 const op = new THREE.Group(); scene.add(op);
 const part = (geo, m, x, y, z, parent = op) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = true; parent.add(o); return o; };
@@ -801,17 +808,8 @@ function stepActions(dt) {
   }
 }
 
-// ---------- frame ----------
-let last = performance.now(), fpsAcc = 0, fpsN = 0, hudT = 0;
-function frame(now) {
-  const dt = Math.min(0.1, (now - last) / 1000); last = now;
-  fpsAcc += dt; fpsN++; if (fpsAcc > 1) { fps = fpsN / fpsAcc; fpsAcc = 0; fpsN = 0; }
-  if (mode === "machine") { stepMachine(dt); mcontrols.update(); renderer.render(mscene, mcam); requestAnimationFrame(frame); return; }
-  if (mode === "blue") { requestAnimationFrame(frame); return; }
-  const mult = mode === "actions" ? +$("a_speed").value : SPEEDS[+els.speed.value];
-  if (mode === "actions") stepActions(dt);
-  else if (playing && ada) ada.rp_advance(Math.min(600000, Math.round(dt * 1000 * mult)));
-  if (ada) {
+// Places every moving mesh of the field / Actions scene from the Ada state.
+function placeMachine(dt, now, mult) {
     const ph = G("phase");
     const ax = G("x") / 1000, ay = G("y") / 1000, h = G("heading") * Math.PI / 180, lift = G("lift") / 1000;
     const drip = G("drip"), off = G("offset") / 1000, track = drip ? G("lateral") / 1000 : 0.6;
@@ -834,15 +832,114 @@ function frame(now) {
     const yokeY = auger.position.y + 0.665, bodyLow = 1.0 - 0.165;
     liftRod.scale.y = Math.max(0.02, bodyLow - yokeY); liftRod.position.y = (bodyLow + yokeY) / 2;
     yoke.position.set((ax - cx + lx) / 2, yokeY, (ay - cz + lz) / 2); yoke.scale.x = LIFT_SIDE; yoke.rotation.y = -Math.atan2(pz, px);
-    // outrigger arm from the frame centre line to the actuator foot
-    outArm.position.set(lx / 2, 0.25, lz / 2); outArm.scale.x = Math.max(0.05, Math.hypot(lx, lz)); outArm.rotation.y = -Math.atan2(lz, lx);
+    // outrigger: one arm along the heading through the actuator foot (beside the column), one cross piece
+    // back to the frame line 0.25 m behind the auger axis (outside the shroud)
+    const dx = Math.cos(h), dz = Math.sin(h), rotD = -Math.atan2(dz, dx), wx = -px, wz = -pz;   // w: cart line -> auger side
+    const sideOff = (ax - cx) * wx + (ay - cz) * wz;                                              // auger lateral offset
+    outArm.position.set(lx - dx * 0.425, 0.25, lz - dz * 0.425); outArm.scale.x = 0.85; outArm.rotation.y = rotD;
+    const latL = sideOff - LIFT_SIDE, fwdX = front - 0.25;
+    outCross.position.set(dx * fwdX + wx * latL / 2, 0.25, dz * fwdX + wz * latL / 2); outCross.scale.x = Math.max(0.05, Math.abs(latL) + 0.05); outCross.rotation.y = -Math.atan2(wz, wx);
+    // bumper 0.5 m ahead of the auger axis, from 0.3 m outside the cart line to 0.3 m beyond the auger line
+    const F = front + 0.5, lo = -0.3, hi = sideOff + 0.3;
+    bumper.position.set(dx * F + wx * (lo + hi) / 2, 0.2, dz * F + wz * (lo + hi) / 2); bumper.scale.x = hi - lo; bumper.rotation.y = -Math.atan2(wz, wx);
+    [lo, hi].forEach((lat, i) => { const a = bumperArms[i]; a.position.set(dx * (F + 0.62) / 2 + wx * lat, 0.2, dz * (F + 0.62) / 2 + wz * lat); a.scale.x = F - 0.62; a.rotation.y = rotD; });
     packLFP.visible = G("packMass") !== 64; packLead.visible = !packLFP.visible;
     spin += G("rpm") / 60 * 6.283 * dt * Math.min(mult, 3); augerSpin.rotation.y = spin;
     wheelSpin += G("speed") / 1000 / 0.2 * dt * Math.min(mult, 10); for (const w of wheels) w.rotation.z = -wheelSpin;
-    bumper.material = bumperOn ? mats.refused : mats.bumper;
+    for (const o of [bumper, ...bumperArms]) o.material = bumperOn ? mats.refused : mats.bumper;
     // operator walks on the other side of the machine
     op.position.set(cx - Math.cos(h) * 0.6 + Math.sin(h) * (track / 2 + 0.6), 0, cz - Math.sin(h) * 0.6 - Math.cos(h) * (track / 2 + 0.6));
     op.rotation.y = -h + Math.PI / 2; legs.rotation.x = G("speed") > 0 && !reduced ? Math.sin(now / 150) * 0.35 : 0; updateOpLabel();
+    return { ph, ax, ay, h, cx, cz, px, pz };
+}
+
+// ---------- clearance self-test (v0.3.1): nothing may pass through the auger's swept volume ----------
+// Zone A: the cutter path (pit Ø200 mm) from max depth to lifted; zone B: the drive head above it.
+// Zone B ends 150 mm above the column top at full lift: nothing may stand on or over the column.
+const CLEAR_FIELD = { A: { r: 0.10, y0: -0.20, y1: 0.51 }, B: { r: 0.16, y0: 0.51, y1: 1.00 } };
+const CLEAR_MACHINE = { A: { r: 0.10, y0: -0.20, y1: 0.36 }, B: { r: 0.16, y0: 0.36, y1: 0.80 } };
+function matName(m) { for (const [k, v] of Object.entries(mats)) if (v === m) return k; return m && m.color ? "#" + m.color.getHexString() : "?"; }
+function isYellow(m) { if (!m || !m.color) return false; const c = {}; m.color.getHSL(c); return c.h >= 0.09 && c.h <= 0.19 && c.s > 0.45 && c.l > 0.25; }
+const r3 = (v) => [+v.x.toFixed(3), +v.y.toFixed(3), +v.z.toFixed(3)];
+function augerLinked(o) { for (let p = o; p; p = p.parent) if (p === auger || p === shroud || p === yoke || p.userData.terrain) return true; return false; }
+// Field / Actions scene: world bounding box of every other visible mesh vs both zones.
+function fieldClearance() {
+  scene.updateMatrixWorld(true);
+  const axis = new THREE.Vector3(); auger.getWorldPosition(axis);
+  const hits = [], yellow = [];
+  scene.traverseVisible((o) => {
+    if (!o.isMesh || o.isInstancedMesh || augerLinked(o)) return;
+    const b = new THREE.Box3().setFromObject(o, true), name = o.name || matName(o.material);
+    for (const [zn, z] of Object.entries(CLEAR_FIELD)) {
+      const dx = Math.max(b.min.x, Math.min(axis.x, b.max.x)) - axis.x, dz = Math.max(b.min.z, Math.min(axis.z, b.max.z)) - axis.z;
+      if (Math.hypot(dx, dz) < z.r && b.max.y > z.y0 && b.min.y < z.y1) hits.push({ name, zone: zn, min: r3(b.min), max: r3(b.max) });
+    }
+    if (isYellow(o.material)) yellow.push({ name, min: r3(b.min), max: r3(b.max), dist: +Math.hypot(Math.max(b.min.x, Math.min(axis.x, b.max.x)) - axis.x, Math.max(b.min.z, Math.min(axis.z, b.max.z)) - axis.z).toFixed(3) });
+  });
+  return { axis: r3(axis), hits, yellow };
+}
+// Sweep a short field run through every drilling phase, both row directions.
+function fieldSweep(drip, maxS = 320) {
+  ada.rp_configure(300, 700, drip, 1000, 1, 0, 7); buildField(); ada.rp_start();
+  const CHECK = new Set([2, 3, 15, 4, 5, 6, 16]);
+  const out = { drip, checks: 0, headings: new Set(), phases: new Set(), hits: [], yellow: {} };
+  let last = -1;
+  for (let t = 0; t < maxS * 100; t++) {
+    ada.rp_advance(10);
+    const ph = G("phase");
+    if (!CHECK.has(ph) || (ph === last && t % 25)) { last = ph; continue; }
+    last = ph;
+    placeMachine(0, 0, 1);
+    const r = fieldClearance(); out.checks++; out.headings.add(G("heading")); out.phases.add(ph);
+    for (const h of r.hits) if (out.hits.length < 40) out.hits.push({ ...h, phase: ph, heading: G("heading"), lift: G("lift") });
+    for (const y of r.yellow) if (!out.yellow[y.name] || y.dist < out.yellow[y.name].dist) out.yellow[y.name] = { ...y, phase: ph };
+  }
+  out.headings = [...out.headings]; out.phases = [...out.phases];
+  return out;
+}
+// Machine viewer: sample every triangle edge of every part (exploded = 0) against both zones.
+function machineClearance() {
+  const D = PARTS.dims, ax = D.auger_x / 1000, az = -D.auger_y / 1000;   // SCAD (x, y) -> three (x, -z)
+  const yokeTop = (D.pulley_z + 25 + 32 + 20) / 1000, beltZ = D.pulley_z / 1000;
+  mroot.updateMatrixWorld(true);
+  const hits = {}, v = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()], p = new THREE.Vector3();
+  for (const [id, e] of Object.entries(mparts)) {
+    if (id === "auger") continue;
+    for (const m of [...e.meshes, ...e.variantMeshes]) {
+      if (!m.obj.visible) continue;
+      const pos = m.obj.geometry.attributes.position;
+      for (let i = 0; i < pos.count; i += 3) {
+        for (let k = 0; k < 3; k++) v[k].fromBufferAttribute(pos, i + k).applyMatrix4(m.obj.matrixWorld);
+        for (let k = 0; k < 3; k++) {
+          const a = v[k], b = v[(k + 1) % 3], n = Math.max(1, Math.ceil(a.distanceTo(b) / 0.01));
+          for (let s = 0; s <= n; s++) {
+            p.lerpVectors(a, b, s / n);
+            for (const [zn, z] of Object.entries(CLEAR_MACHINE)) {
+              if (p.y < z.y0 || p.y > z.y1 || Math.hypot(p.x - ax, p.z - az) >= z.r) continue;
+              if (zn === "B" && id === "lift" && p.y < yokeTop) continue;                    // yoke + cap carry the auger by design
+              if (zn === "B" && id === "belt" && Math.abs(p.y - beltZ) < 0.02) continue;     // stage-2 belt wraps the auger pulley
+              const key = id + "/" + zn; hits[key] = (hits[key] || 0) + 1;
+            }
+          }
+        }
+      }
+    }
+  }
+  return hits;
+}
+
+// ---------- frame ----------
+let last = performance.now(), fpsAcc = 0, fpsN = 0, hudT = 0;
+function frame(now) {
+  const dt = Math.min(0.1, (now - last) / 1000); last = now;
+  fpsAcc += dt; fpsN++; if (fpsAcc > 1) { fps = fpsN / fpsAcc; fpsAcc = 0; fpsN = 0; }
+  if (mode === "machine") { stepMachine(dt); mcontrols.update(); renderer.render(mscene, mcam); requestAnimationFrame(frame); return; }
+  if (mode === "blue") { requestAnimationFrame(frame); return; }
+  const mult = mode === "actions" ? +$("a_speed").value : SPEEDS[+els.speed.value];
+  if (mode === "actions") stepActions(dt);
+  else if (playing && ada) ada.rp_advance(Math.min(600000, Math.round(dt * 1000 * mult)));
+  if (ada) {
+    const { ph, ax, ay, h, cx, cz, px, pz } = placeMachine(dt, now, mult);
     if (ph === 5 && G("rpm") > 0) puff(ax, ay, Math.ceil(dt * 60));
     if (DUST) stepDust(dt);
     updatePits();
@@ -853,8 +950,8 @@ function frame(now) {
     lastDone = d; lastSwaps = sw; lastPhase = ph;
     sun.position.set(cx - 20, 40, cz - 10); sun.target.position.set(cx, 0, cz);
     if (mode === "actions") {
-      // close side view of the auger, from the side away from the lift actuator
-      const goalT = new THREE.Vector3(ax, 0.35, ay), goalP = new THREE.Vector3(ax - px * 2.0 - Math.cos(h) * 0.6, 1.05, ay - pz * 2.0 - Math.sin(h) * 0.6);
+      // three-quarter front view from outside: the lift actuator stands visibly beside the column
+      const goalT = new THREE.Vector3(ax, 0.4, ay), goalP = new THREE.Vector3(ax - px * 1.7 + Math.cos(h) * 1.5, 1.15, ay - pz * 1.7 + Math.sin(h) * 1.5);
       controls.target.lerp(goalT, 0.12); camera.position.lerp(goalP, 0.08);
       hudT += dt; if (hudT > 0.05) { hudT = 0; actionsHud(); }
     } else if (follow) { const goal = new THREE.Vector3(cx, 0, cz); const deltaT = goal.clone().sub(controls.target); if (deltaT.length() < 4) deltaT.multiplyScalar(0.2); controls.target.add(deltaT); camera.position.add(deltaT); }
@@ -877,7 +974,8 @@ await loadAda();
 configure();
 window.rp = { ada, G, K, configure, report, errors, setMode, get mode() { return mode; },
   machine: { get loaded() { return mLoaded; }, get total() { return mTotal; }, get selected() { return mSel; }, get explode() { return explodeT; }, screenPos: partScreenPos, select: selectPart },
-  actions: { get step() { return actStep; }, get playing() { return actPlaying; } } };   // test hook
+  actions: { get step() { return actStep; }, get playing() { return actPlaying; } },
+  clearance: { field: fieldClearance, sweep: fieldSweep, machine: machineClearance, place: () => placeMachine(0, 0, 1) } };   // test hook
 requestAnimationFrame(frame);
 </script>
 </body>

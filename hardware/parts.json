@@ -168,12 +168,12 @@
    },
    "notes": "Belt slip doubles as an overload limiter; standard parts from any market.",
    "dims_mm": [
-    1177,
+    1024,
     293,
-    500
+    177
    ],
-   "volume_cm3": 889.5,
-   "triangles": 2586
+   "volume_cm3": 823.9,
+   "triangles": 1570
   },
   {
    "id": "auger_motor",
@@ -315,7 +315,7 @@
   {
    "id": "lift",
    "name": "Lift actuator",
-   "color": "#e0b21b",
+   "color": "#8c949c",
    "meshes": [
     {
      "file": "lift",

@@ -56,7 +56,7 @@
      "mass": {"kg": 8, "basis": "est"},
      "cost": {"eur": 50, "basis": "est"},
      "notes": "Track is a parameter: 0.8-1.5 m to straddle one lateral."},
-    {"id": "lift", "name": "Lift actuator", "color": "#e0b21b",
+    {"id": "lift", "name": "Lift actuator", "color": "#8c949c",
      "meshes": [{"file": "lift", "explode": [-200, -350, 250]}],
      "material": "Linear actuator, 24 V via DC-DC from 48 V (est.); steel post and yoke",
      "rating": "~1.5 kN, 350 mm stroke, lower 300 mm/s / raise 400 mm/s (sim), {lift_side} mm beside the auger axis",
