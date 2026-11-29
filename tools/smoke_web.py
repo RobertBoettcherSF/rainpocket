@@ -32,6 +32,8 @@ with sync_playwright() as p:
     pg.on("console", lambda m: console.append((m.type, m.text)) if m.type in ("error", "warning") else None)
     pg.on("pageerror", lambda e: console.append(("pageerror", str(e))))
     pg.goto(url)
+    if "External Content Notice" in pg.title():  # githack's one-time interstitial
+        pg.click("text=Open the page"); pg.wait_for_load_state()
     pg.wait_for_function("window.rp && window.rp.ada", timeout=20000)
     stamp = pg.inner_text("#stamp")
     check(stamp.startswith("v0.2 b"), "stamp shown: " + stamp)
