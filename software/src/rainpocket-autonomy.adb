@@ -2,6 +2,7 @@ package body Rainpocket.Autonomy is
 
    use type Interfaces.Unsigned_32;
    use type Rainpocket.Motor_Control.Mode;
+   use type Rainpocket.Motor_Control.Fault_Code;
    package MC renames Rainpocket.Motor_Control;
 
    MJ_Per_Wh : constant := 3_600_000;
@@ -34,20 +35,169 @@ package body Rainpocket.Autonomy is
       return Natural (S mod 1_000);
    end Next_Random;
 
+   function Clamp (V, Lo, Hi : Integer) return Integer is (Integer'Max (Lo, Integer'Min (Hi, V)));
+
+   --  Supervisor station: 0.6 m behind the machine centre, beside the outer wheel,
+   --  on the side away from the auger.
+   procedure Station (W : World; Gx, Gy : out Mm) is
+      C  : constant Integer := Cos_Pm (W.Heading);
+      S  : constant Integer := Sin_Pm (W.Heading);
+      Lat : constant Integer := Track_Mm (W) / 2 + 600;
+   begin
+      Gx := W.X + Mm ((-(Auger_Fwd + 600) * C + Lat * S) / 1_000);
+      Gy := W.Y + Mm ((-(Auger_Fwd + 600) * S - Lat * C) / 1_000) - Mm (Side_Mm (W));
+   end Station;
+
+   procedure Evaluate_Ground (W : in out World) is
+      Seed : constant Interfaces.Unsigned_32 := W.Cfg.Seed;
+      C    : constant Integer := Cos_Pm (W.Heading);
+      S    : constant Integer := Sin_Pm (W.Heading);
+      T2   : constant Integer := Track_Mm (W) / 2;
+      Cx   : constant Integer := Integer (W.X) - Auger_Fwd * C / 1_000;
+      Cy   : constant Integer := Integer (W.Y) - Auger_Fwd * S / 1_000 - Side_Mm (W);
+      function H (X, Y : Integer) return Integer is
+        (Height (Seed, W.Cfg.Rough, Mm (Clamp (X, -1_000_000, 1_000_000)), Mm (Clamp (Y, -1_000_000, 1_000_000))));
+      Auger_Z : constant Integer := Side_Mm (W) * C / 1_000;   --  world +Y offset seen in the body frame
+      Mid     : Integer;
+      Plane   : Integer;
+   begin
+      W.H_L := H (Cx - T2 * S / 1_000, Cy + T2 * C / 1_000);
+      W.H_R := H (Cx + T2 * S / 1_000, Cy - T2 * C / 1_000);
+      W.H_C := H (Cx - Caster_Mm * C / 1_000, Cy - Caster_Mm * S / 1_000);
+      W.H_Auger := H (Integer (W.X), Integer (W.Y));
+      Mid := (W.H_L + W.H_R) / 2;
+      Plane := Mid + Auger_Fwd * (Mid - W.H_C) / Caster_Mm + Auger_Z * (W.H_L - W.H_R) / Track_Mm (W);
+      W.Gap := Clamp (Plane - W.H_Auger, -1_000, 1_000);
+      declare
+         Old : constant Stab_State := W.Stab.State;
+      begin
+         W.Stab := Stability ((H_Left => W.H_L, H_Right => W.H_R, H_Caster => W.H_C,
+                               Track => Track_Mm (W), Auger_Z => Auger_Z,
+                               Lift => Clamp (W.Lift, -1_000, 1_000), Pack_Kg => W.Prof.Mass_Kg));
+         if W.Evaluated and then W.Stab.State in Slow | Refuse and then Old in Stable | Warn then
+            W.Near_Tip := W.Near_Tip + 1;
+         end if;
+      end;
+      W.Patch_Now := Patch_At (Seed, W.X, W.Y);
+      W.Ground := Rainpocket.Drive.Local_Soil (Soil (W.Cfg.Soil), W.Cfg.Moist, W.Patch_Now, W.Loosen_Pc);
+      W.Slip_Pm := W.Ground.Slip_Permille + abs W.Stab.Pitch_Pm / 4;
+      W.Eval_X := W.X;
+      W.Eval_Y := W.Y;
+      W.Eval_Head := W.Heading;
+      W.Eval_Lift := W.Lift;
+      W.Evaluated := True;
+   end Evaluate_Ground;
+
    procedure Reset (W : out World; C : Config) is
       L : constant Layout := Make_Layout (C.Plot);
    begin
-      W := (Cfg => C, Lay => L, Prof => Profile (C.Pack), Ground => Soil (C.Soil),
-            Ph => Waiting, Saved => Waiting, Target => 0,
-            X => Pit_X (C.Plot, L, 1) - Mm (C.Plot.Pit_Spacing),
-            Y => Pit_Y (C.Plot, L, 1), Heading => 0, Speed => 0,
-            Lift => Lift_Clear_Mm, Depth_Um => 0, Rpm => 0, Torque => 0, Power_W => 0,
-            Current => 0, Timer_Ms => 0, Align_Um => 0, Clear_Ms => 0, Turn_From => 0, Go_X => 0, Go_Y => 0,
-            Ctl => (others => <>), Rock => False,
-            Rng => (if C.Seed = 0 then 1 else C.Seed),
-            Pack_Used => 0, Total => 0, Drill_E => 0, Drive_E => 0, Aux_E => 0,
-            Time_Ms => 0, Work_Ms => 0, Done_Pits => 0, Refused => 0, Swaps => 0,
-            Reversals => 0, Batt => Ok, Limp => False, Status => [others => Pending]);
+      --  field by field (no whole-record temporary: the world holds ~360 kB of pit arrays)
+      W.Cfg := C;
+      W.Lay := L;
+      W.Prof := Profile (C.Pack);
+      W.Ground := Soil (C.Soil);
+      W.Ph := Waiting;
+      W.Saved := Waiting;
+      W.Target := 0;
+      W.X := Pit_X (C.Plot, L, 1) - Mm (C.Plot.Pit_Spacing);
+      W.Y := Pit_Y (C.Plot, L, 1);
+      W.Heading := 0;
+      W.Speed := 0;
+      W.Lift := Lift_Clear_Mm;
+      W.Depth_Um := 0;
+      W.Rpm := 0;
+      W.Torque := 0;
+      W.Power_W := 0;
+      W.Current := 0;
+      W.Timer_Ms := 0;
+      W.Align_Um := 0;
+      W.Clear_Ms := 0;
+      W.Turn_From := 0;
+      W.Go_X := 0;
+      W.Go_Y := 0;
+      W.Ctl := (others => <>);
+      W.Rock := False;
+      W.Rng := (if C.Seed = 0 then 1 else C.Seed);
+      W.Pack_Used := 0;
+      W.Total := 0;
+      W.Drill_E := 0;
+      W.Drive_E := 0;
+      W.Aux_E := 0;
+      W.Time_Ms := 0;
+      W.Work_Ms := 0;
+      W.Done_Pits := 0;
+      W.Refused := 0;
+      W.Swaps := 0;
+      W.Reversals := 0;
+      W.Batt := Ok;
+      W.Limp := False;
+      W.Status := [others => Pending];
+      W.Note := [others => Plain];
+      W.Off_X := [others => 0];
+      W.Off_Y := [others => 0];
+      W.Stab := (others => <>);
+      W.H_Auger := 0;
+      W.H_L := 0;
+      W.H_R := 0;
+      W.H_C := 0;
+      W.Gap := 0;
+      W.Patch_Now := Medium;
+      W.Evaluated := False;
+      W.Eval_X := 0;
+      W.Eval_Y := 0;
+      W.Eval_Head := 0;
+      W.Eval_Lift := 0;
+      W.Near_Tip := 0;
+      W.Tip_Skips := 0;
+      W.Reach_Skips := 0;
+      W.Hard_Skips := 0;
+      W.Rock_Depth := 0;
+      W.Rock_Big := False;
+      W.Rock_Struck := False;
+      W.Pit_Rev := 0;
+      W.Loosen_Pc := 100;
+      W.Strike_Rpm := 0;
+      W.Shift_Pending := False;
+      W.Shifted_Now := False;
+      W.Rocks_Hit := 0;
+      W.Shifted := 0;
+      W.Skipped := 0;
+      W.Ejections := 0;
+      W.Contained := 0;
+      W.Eject_Range := 0;
+      W.Eject_Dir := 0;
+      W.Eject_Angle := 0;
+      W.Eject_V := 0;
+      W.Eject_X := 0;
+      W.Eject_Y := 0;
+      W.Eject_Max := 0;
+      W.Inspect_Left := 0;
+      W.Sup_Inside := False;
+      W.Interlocks := 0;
+      W.IL_Saved := Lowering;
+      W.IL_Clear := 0;
+      W.Slip_Pm := 0;
+      W.Drift_X_Um := 0;
+      W.Drift_Y_Um := 0;
+      W.Gnss_Ms := 0;
+      W.Gn_X := 0;
+      W.Gn_Y := 0;
+      W.Err_X := 0;
+      W.Err_Y := 0;
+      W.Pos_Sum := 0;
+      W.Pos_Max := 0;
+      W.Pos_N := 0;
+      W.Sp_Sum := 0;
+      W.Sp_Max := 0;
+      W.Sp_N := 0;
+      declare
+         Gx, Gy : Mm;
+      begin
+         Station (W, Gx, Gy);
+         W.Sup_X := Gx;
+         W.Sup_Y := Gy;
+      end;
+      Evaluate_Ground (W);
    end Reset;
 
    --  Energy (mJ) to drive one mm at cruise speed.
@@ -73,6 +223,9 @@ package body Rainpocket.Autonomy is
       N   : Pit_Count := Old;
    begin
       W.Timer_Ms := 0;
+      W.Shifted_Now := False;
+      W.Shift_Pending := False;
+      W.Pit_Rev := 0;
       loop
          if N >= W.Lay.Count then
             W.Ph := Done;
@@ -136,6 +289,157 @@ package body Rainpocket.Autonomy is
                                  Timer => 0, Stall_Timer => 0);
    end Halt;
 
+   --  Drive speed after limp mode and the tip-over margin.
+   function Gate_Speed (W : World; V : Natural) return Natural is
+      L : constant Natural := (if W.Limp then V / 2 else V);
+   begin
+      return (case W.Stab.State is
+                 when Stable | Warn => L,
+                 when Slow          => L / 2,
+                 when Refuse        => L / 4);
+   end Gate_Speed;
+
+   --  Electrical power of the hub motors, plus climbing on an up-slope (no regeneration down-slope).
+   function Drive_Watts (W : World; Extra_Pc : Natural := 100) return Natural is
+      Flat  : constant Natural := Natural (Drive_Power (Mass_Kg (W), Natural'Min (1_000, W.Ground.Crr_Permille),
+                                                        Natural'Min (5_000, W.Speed))) * Extra_Pc / 100;
+      Climb : constant Long_Long_Integer :=
+        (if W.Heading in 0 | 180 and then W.Stab.Pitch_Pm < 0
+         then Long_Long_Integer (Mass_Kg (W)) * 981 * Long_Long_Integer (W.Speed)
+              * Long_Long_Integer (-W.Stab.Pitch_Pm) / 70_000_000
+         else 0);
+   begin
+      return Flat + Natural (Long_Long_Integer'Min (20_000, Climb));
+   end Drive_Watts;
+
+   --  Wheel-slip drift and GNSS: error between where the machine is and where it believes it is.
+   procedure Track_Position (W : in out World; Moved_Mm : Natural) is
+      Dir : constant Integer := (if W.Heading = 180 then -1 else 1);
+   begin
+      if Moved_Mm > 0 and then W.Heading in 0 | 180 then
+         --  encoders over-read by the slip: the machine stops short of the grid point
+         W.Drift_X_Um := Clamp (W.Drift_X_Um - Dir * Moved_Mm * W.Slip_Pm, -20_000_000, 20_000_000);
+         --  side slope: it crabs downhill (+Roll = left, i.e. +Y at heading 0)
+         W.Drift_Y_Um := Clamp (W.Drift_Y_Um + Dir * Moved_Mm * W.Stab.Roll_Pm / 20, -20_000_000, 20_000_000);
+      end if;
+      if W.Cfg.Gnss then
+         W.Gnss_Ms := W.Gnss_Ms + Tick_Ms;
+         if W.Gnss_Ms >= Gnss_Period_Ms then
+            W.Gnss_Ms := 0;
+            W.Drift_X_Um := 0;
+            W.Drift_Y_Um := 0;
+            W.Gn_X := Next_Random (W.Rng) * (2 * Gnss_Noise_Mm + 1) / 1_000 - Gnss_Noise_Mm;
+            W.Gn_Y := Next_Random (W.Rng) * (2 * Gnss_Noise_Mm + 1) / 1_000 - Gnss_Noise_Mm;
+         end if;
+      else
+         W.Gn_X := 0;
+         W.Gn_Y := 0;
+      end if;
+      W.Err_X := Clamp (W.Gn_X + W.Drift_X_Um / 1_000, -29_000, 29_000);
+      W.Err_Y := Clamp (W.Gn_Y + W.Drift_Y_Um / 1_000, -29_000, 29_000);
+   end Track_Position;
+
+   procedure Move_Supervisor (W : in out World; I : Inputs) is
+      Gx, Gy : Mm;
+      C : constant Integer := Cos_Pm (W.Heading);
+      S : constant Integer := Sin_Pm (W.Heading);
+      procedure Toward (P : in out Mm; G : Mm) is
+      begin
+         if abs (G - P) <= Sup_Mm_Per_Tick then
+            P := G;
+         elsif G > P then
+            P := P + Sup_Mm_Per_Tick;
+         else
+            P := P - Sup_Mm_Per_Tick;
+         end if;
+      end Toward;
+   begin
+      if W.Inspect_Left > 0 then
+         W.Inspect_Left := W.Inspect_Left - Integer'Min (W.Inspect_Left, Tick_Ms);
+      end if;
+      if I.Sup_In then
+         Gx := W.X + Mm (300 * S / 1_000);
+         Gy := W.Y - Mm (300 * C / 1_000);
+      elsif W.Inspect_Left > 0 then
+         Gx := W.X + Mm (Inspect_Mm * S / 1_000);
+         Gy := W.Y - Mm (Inspect_Mm * C / 1_000);
+      else
+         Station (W, Gx, Gy);
+      end if;
+      Toward (W.Sup_X, Gx);
+      Toward (W.Sup_Y, Gy);
+      declare
+         Dx : constant Long_Long_Integer := Long_Long_Integer (W.Sup_X - (W.X + Mm (W.Err_X)));
+         Dy : constant Long_Long_Integer := Long_Long_Integer (W.Sup_Y - (W.Y + Mm (W.Err_Y)));
+         R  : constant Long_Long_Integer := Long_Long_Integer (Danger_Mm (W));
+      begin
+         W.Sup_Inside := Dx * Dx + Dy * Dy < R * R;
+      end;
+   end Move_Supervisor;
+
+   --  A small stone freed by the flights: thrown out of the shroud, or held by the skirt.
+   procedure Eject (W : in out World) is
+      V  : Natural := W.Strike_Rpm * 10_472 / 1_000;          --  tip speed, mm/s (0.1 m radius)
+   begin
+      V := V * (500 + Next_Random (W.Rng) / 2) / 1_000;        --  50 .. 100 % of tip speed
+      if W.Cfg.Skirt then
+         if Next_Random (W.Rng) < 750 then
+            W.Contained := W.Contained + 1;
+            return;
+         end if;
+         V := V / 2;                                           --  over the skirt, slowed
+      end if;
+      W.Eject_Angle := 10 + Next_Random (W.Rng) / 20;          --  10 .. 59 deg
+      W.Eject_Range := Natural (Long_Long_Integer (V) * Long_Long_Integer (V) / 9_810
+                                * Long_Long_Integer (Sin_Pm (2 * W.Eject_Angle)) / 1_000);
+      W.Eject_Dir := Next_Random (W.Rng) * 360 / 1_000;
+      W.Eject_V := V;
+      W.Eject_X := W.X + Mm (W.Err_X);
+      W.Eject_Y := W.Y + Mm (W.Err_Y);
+      W.Ejections := W.Ejections + 1;
+      W.Eject_Max := Natural'Max (W.Eject_Max, W.Eject_Range);
+   end Eject;
+
+   procedure Skip_Pit (W : in out World; Why : Pit_Note) is
+   begin
+      if W.Target > 0 and then W.Status (W.Target) = Pending then
+         W.Status (W.Target) := Refused;
+         W.Note (W.Target) := Why;
+         W.Refused := W.Refused + 1;
+      end if;
+   end Skip_Pit;
+
+   --  Bookkeeping when a pit is finished: position and spacing error.
+   procedure Pit_Done (W : in out World) is
+      C : Rainpocket.Field.Config renames W.Cfg.Plot;
+      T : constant Pit_Index := W.Target;
+      E : constant Natural := Natural (Isqrt (Long_Long_Integer (W.Off_X (T)) ** 2
+                                              + Long_Long_Integer (W.Off_Y (T)) ** 2));
+   begin
+      if W.Note (T) /= Shifted_Pit then
+         W.Pos_Sum := Long_Long_Integer'Min (2 ** 50, W.Pos_Sum + Long_Long_Integer (E));
+         W.Pos_Max := Natural'Max (W.Pos_Max, E);
+         W.Pos_N := W.Pos_N + 1;
+         if T > 1 and then Row_Of (W.Lay, T) = Row_Of (W.Lay, T - 1)
+           and then W.Status (T - 1) = Drilled and then W.Note (T - 1) /= Shifted_Pit
+         then
+            declare
+               Dx : constant Long_Long_Integer :=
+                 Long_Long_Integer (Pit_X (C, W.Lay, T)) + Long_Long_Integer (W.Off_X (T))
+                 - Long_Long_Integer (Pit_X (C, W.Lay, T - 1)) - Long_Long_Integer (W.Off_X (T - 1));
+               Dy : constant Long_Long_Integer :=
+                 Long_Long_Integer (W.Off_Y (T)) - Long_Long_Integer (W.Off_Y (T - 1));
+               D  : constant Long_Long_Integer := Isqrt (Dx * Dx + Dy * Dy);
+               Se : constant Natural := Natural (Long_Long_Integer'Min (1_000_000, abs (D - Long_Long_Integer (C.Pit_Spacing))));
+            begin
+               W.Sp_Sum := Long_Long_Integer'Min (2 ** 50, W.Sp_Sum + Long_Long_Integer (Se));
+               W.Sp_Max := Natural'Max (W.Sp_Max, Se);
+               W.Sp_N := W.Sp_N + 1;
+            end;
+         end if;
+      end if;
+   end Pit_Done;
+
    procedure Step (W : in out World; I : Inputs) is
       C        : Rainpocket.Field.Config renames W.Cfg.Plot;
       Drive_W  : Natural := 0;
@@ -144,11 +448,21 @@ package body Rainpocket.Autonomy is
       Volts    : Millivolts;
       Arrived  : Boolean;
       Limit_W  : Natural;
+      X0       : constant Mm := W.X;
+      Y0       : constant Mm := W.Y;
    begin
       W.Time_Ms := W.Time_Ms + Tick_Ms;
       W.Speed := 0;
       W.Rpm := 0;
       W.Torque := 0;
+
+      --  ground under the machine (re-evaluated after 50 mm, a turn or a lift change)
+      if not W.Evaluated or else abs (W.X - W.Eval_X) + abs (W.Y - W.Eval_Y) >= 50
+        or else W.Heading /= W.Eval_Head or else abs (W.Lift - W.Eval_Lift) >= 50
+      then
+         Evaluate_Ground (W);
+      end if;
+      Move_Supervisor (W, I);
 
       --  pack state from the open-circuit voltage (stand-in for a filtered reading)
       W.Batt := Classify ((Voltage => Open_Circuit (W.Prof, Left_Permille (W)),
@@ -159,8 +473,10 @@ package body Rainpocket.Autonomy is
 
       --  1. stop button (latched until Reset)
       if I.Stop_Button and then W.Ph not in Stopped | Fault | Done then
-         if W.Ph /= Obstacle then
+         if W.Ph not in Obstacle | Interlock then
             W.Saved := W.Ph;
+         elsif W.Ph = Interlock then
+            W.Saved := W.IL_Saved;
          end if;
          W.Ph := Stopped;
       end if;
@@ -174,6 +490,13 @@ package body Rainpocket.Autonomy is
          W.Ph := Obstacle;
          W.Clear_Ms := 0;
       end if;
+      --  4. ejection interlock: supervisor inside the danger zone while the auger may turn
+      if W.Sup_Inside and then W.Ph in Lowering | Drilling then
+         W.IL_Saved := W.Ph;
+         W.Ph := Interlock;
+         W.IL_Clear := 0;
+         W.Interlocks := W.Interlocks + 1;
+      end if;
 
       case W.Ph is
          when Waiting =>
@@ -185,7 +508,7 @@ package body Rainpocket.Autonomy is
             Halt (W);
             if I.Reset and then not I.Stop_Button and then not Is_Fatal (W.Batt) then
                if W.Ph = Fault and then W.Target > 0 and then W.Status (W.Target) = Pending then
-                  --  the operator skips a pit the auger could not finish (stone, timeout)
+                  --  the operator skips a pit the auger could not finish
                   W.Status (W.Target) := Refused;
                   W.Refused := W.Refused + 1;
                end if;
@@ -204,23 +527,42 @@ package body Rainpocket.Autonomy is
                end if;
             end if;
 
+         when Interlock =>
+            Halt (W);
+            if W.Sup_Inside then
+               W.IL_Clear := 0;
+            else
+               W.IL_Clear := W.IL_Clear + Tick_Ms;
+               if W.IL_Clear >= Interlock_Clear_Ms then
+                  --  re-arm the motor controller (trigger released), then carry on where it stopped
+                  MC.Step (W.Ctl, (Dead_Man => True, Trigger => False, Battery => W.Batt, others => <>),
+                           MC.Default_Config);
+                  W.Ph := W.IL_Saved;
+               end if;
+            end if;
+
          when Driving | Approach =>
             declare
                Tx   : constant Mm := Pit_X (C, W.Lay, W.Target);
                Dist : constant Mm := abs (Tx - W.X);
-               V    : Natural := (if Dist > Approach_Zone then Cruise_Mm_S else Approach_Mm_S);
+               V    : constant Natural := Gate_Speed (W, (if Dist > Approach_Zone then Cruise_Mm_S else Approach_Mm_S));
             begin
-               if W.Limp then
-                  V := V / 2;
-               end if;
                W.Ph := (if Dist > Approach_Zone then Driving else Approach);
-               Arrived := Travel (W, Tx, W.Y, V, False);
-               Drive_W := Natural (Drive_Power (Mass_Kg (W), W.Ground.Crr_Permille, W.Speed));
+               Arrived := Travel (W, Tx, W.Y, Natural'Max (20, V), False);
+               Drive_W := Drive_Watts (W);
                if Arrived then
                   W.Ph := Settling;
                   W.Timer_Ms := 0;
                end if;
             end;
+
+         when Shifting =>
+            Arrived := Travel (W, W.Go_X, W.Y, Natural'Max (20, Gate_Speed (W, Approach_Mm_S)), False);
+            Drive_W := Drive_Watts (W);
+            if Arrived then
+               W.Ph := Settling;
+               W.Timer_Ms := 0;
+            end if;
 
          when Turning =>
             declare
@@ -228,24 +570,40 @@ package body Rainpocket.Autonomy is
                Span : constant Mm := Mm'Max (1, abs (Ty - W.Turn_From));
                Forward : constant Boolean := Row_Of (W.Lay, W.Target) mod 2 = 0;
             begin
-               Arrived := Travel (W, Pit_X (C, W.Lay, W.Target), Ty, Turn_Mm_S, True);
+               Arrived := Travel (W, Pit_X (C, W.Lay, W.Target), Ty, Natural'Max (20, Gate_Speed (W, Turn_Mm_S)), True);
                --  display heading sweeps through 90 while crossing to the next row
                W.Heading := Integer (Mm (if Forward then 180 else 0)
                  + (if Forward then -1 else 1) * Mm (180) * abs (W.Y - W.Turn_From) / Span);
-               Drive_W := Natural (Drive_Power (Mass_Kg (W), W.Ground.Crr_Permille, W.Speed)) * 3 / 2;
+               Drive_W := Drive_Watts (W, 150);
                if Arrived then
                   W.Heading := (if Forward then 0 else 180);
                   W.Ph := Settling;
                   W.Timer_Ms := 0;
+                  if not W.Cfg.Gnss then   --  encoders only: reset at the headland marker
+                     W.Drift_X_Um := 0;
+                     W.Drift_Y_Um := 0;
+                  end if;
                end if;
             end;
 
          when Settling =>
             W.Timer_Ms := W.Timer_Ms + Tick_Ms;
             if W.Timer_Ms >= Settle_Ms then
-               W.Ph := Aligning;
                W.Timer_Ms := 0;
-               W.Align_Um := Next_Random (W.Rng) * Align_Max_Mm;   --  0 .. 20 mm in um
+               Evaluate_Ground (W);
+               if W.Stab.State = Refuse then
+                  Skip_Pit (W, Slope_Skip);          --  too steep to stand here with the auger down
+                  W.Tip_Skips := W.Tip_Skips + 1;
+                  W.Ph := Ready;
+               elsif W.Gap > Gap_Max_Mm or else W.Gap < Gap_Min_Mm then
+                  Skip_Pit (W, Reach_Skip);          --  ground out of the lift's reach
+                  W.Reach_Skips := W.Reach_Skips + 1;
+                  W.Ph := Ready;
+               else
+                  W.Lift := Lift_Clear_Mm + W.Gap;   --  tip height above the local surface
+                  W.Ph := Aligning;
+                  W.Align_Um := Next_Random (W.Rng) * Align_Max_Mm;   --  0 .. 20 mm in um
+               end if;
             end if;
 
          when Aligning =>
@@ -257,6 +615,14 @@ package body Rainpocket.Autonomy is
             if W.Timer_Ms > Align_Min_Ms and then W.Align_Um = 0 then
                W.Ph := Lowering;
                W.Timer_Ms := 0;
+               --  the drilled centre: the carriage removed the stopping error, not the estimate error
+               W.Off_X (W.Target) := Off_Mm (Clamp (Integer (W.X - Pit_X (C, W.Lay, W.Target)) + W.Err_X, -30_000, 30_000));
+               W.Off_Y (W.Target) := Off_Mm (Clamp (Integer (W.Y - Pit_Y (C, W.Lay, W.Target)) + W.Err_Y, -30_000, 30_000));
+               W.Loosen_Pc := 100;
+               W.Ground := Rainpocket.Drive.Local_Soil (Soil (W.Cfg.Soil), W.Cfg.Moist, W.Patch_Now, 100);
+               if Next_Random (W.Rng) < Inspect_Permille then
+                  W.Inspect_Left := Inspect_Ms;     --  the supervisor steps in to look at the pit
+               end if;
             end if;
 
          when Ready =>
@@ -273,7 +639,27 @@ package body Rainpocket.Autonomy is
             if W.Lift = 0 then
                W.Ph := Drilling;
                W.Depth_Um := 0;
-               W.Rock := Next_Random (W.Rng) < W.Ground.Rock_Permille;
+               W.Rock_Struck := False;
+               declare
+                  Px : constant Mm := W.X + Mm (W.Err_X);
+                  Py : constant Mm := W.Y + Mm (W.Err_Y);
+                  S  : Stone := Find_Stone (W.Cfg.Seed, Stone_Permille (W), Px, Py,
+                                            Natural (C.Pit_Diameter) / 2, Natural (C.Depth_Cap));
+               begin
+                  if W.Cfg.Demo_Rocks and then not W.Shifted_Now then
+                     if W.Target = 2 then
+                        S := (Exists => True, X => Px, Y => Py, Depth => 60, Size => 50);
+                     elsif W.Target = 3 then
+                        S := (Exists => True, X => Px, Y => Py, Depth => 90, Size => 110);
+                     end if;
+                  end if;
+                  if W.Cfg.Demo_Rocks and then W.Target = 4 then
+                     S := (Exists => True, X => Px, Y => Py, Depth => 70, Size => 120);
+                  end if;
+                  W.Rock := S.Exists;
+                  W.Rock_Depth := S.Depth;
+                  W.Rock_Big := S.Size >= Big_Stone_Mm;
+               end;
             end if;
 
          when Drilling =>
@@ -282,12 +668,18 @@ package body Rainpocket.Autonomy is
                Holes  : constant Rainpocket.Types.Hole_Count := W.Ctl.Holes;
                Depth  : constant Natural := W.Depth_Um / 1_000;
                Duty   : constant Integer := Integer (W.Ctl.Command);
+               On_Rock : constant Boolean := W.Rock and then Depth >= W.Rock_Depth;
                Shaft  : Natural := 0;
                Motor_Ma : Integer := 0;
             begin
                Aux_W := Aux_W + Lift_Power_W / 2;   --  lift actuator follows the feed
                if Duty > 0 then
-                  W.Torque := Auger_Torque (W.Ground, Depth, W.Rock);
+                  if On_Rock and then not W.Rock_Struck then
+                     W.Rock_Struck := True;
+                     W.Rocks_Hit := W.Rocks_Hit + 1;
+                     W.Strike_Rpm := Auger_Rpm (Auger_Torque (W.Ground, Depth, False), Duty, Limit_W);
+                  end if;
+                  W.Torque := Auger_Torque (W.Ground, Depth, On_Rock);
                   W.Rpm := Auger_Rpm (W.Torque, Duty, Limit_W);
                   if W.Rpm = 0 then
                      Drill_W := 250;            --  stalled at the current limit: mostly heat
@@ -303,7 +695,6 @@ package body Rainpocket.Autonomy is
                   W.Rpm := -100;
                   Drill_W := Shaft_Power (W.Torque, 100) * 100 / Auger_Efficiency_Pc + Auger_Fixed_Loss_W;
                   Motor_Ma := -(Drill_W * 1_000 / 50);
-                  W.Rock := False;   --  stand-in: the stone is freed by one reversal
                end if;
                W.Lift := -(W.Depth_Um / 1_000);
                MC.Step (W.Ctl,
@@ -317,14 +708,59 @@ package body Rainpocket.Autonomy is
                         MC.Default_Config);
                if Before = MC.Drilling and then W.Ctl.Current_Mode = MC.Reversing then
                   W.Reversals := W.Reversals + 1;
+                  W.Loosen_Pc := W.Loosen_Pc * 70 / 100;     --  the crust breaks up a little each time
+                  W.Ground := Rainpocket.Drive.Local_Soil (Soil (W.Cfg.Soil), W.Cfg.Moist, W.Patch_Now, W.Loosen_Pc);
+                  if On_Rock and then not W.Rock_Big then
+                     W.Rock := False;                        --  the flights free a small stone
+                     W.Note (W.Target) := Stone_Out;
+                     if W.Rock_Depth <= Eject_Depth then
+                        Eject (W);
+                     end if;
+                  elsif On_Rock then
+                     W.Pit_Rev := W.Pit_Rev + 1;
+                     if W.Pit_Rev >= Shift_After then
+                        declare
+                           Dir : constant Mm := (if W.Heading = 180 then -1 else 1);
+                           Nx  : constant Mm := W.X + Dir * Shift_Mm;
+                        begin
+                           Halt (W);
+                           if not W.Shifted_Now and then Nx > 0 and then Nx < Mm (W.Lay.Side)
+                             and then not In_Keep_Out (C, W.Lay, Nx, W.Y)
+                           then
+                              W.Shift_Pending := True;
+                              W.Note (W.Target) := Shifted_Pit;
+                              W.Shifted := W.Shifted + 1;
+                              W.Go_X := Nx;
+                           else
+                              Skip_Pit (W, Stone_Skip);
+                              W.Skipped := W.Skipped + 1;
+                           end if;
+                           W.Rock := False;
+                           W.Ph := Lifting;
+                           W.Timer_Ms := 0;
+                        end;
+                     end if;
+                  end if;
                end if;
-               if W.Ctl.Holes > Holes then
-                  W.Status (W.Target) := Drilled;
-                  W.Done_Pits := W.Done_Pits + 1;
-                  W.Ph := Lifting;
-                  W.Timer_Ms := 0;
-               elsif W.Ctl.Current_Mode = MC.Fault then
-                  W.Ph := Fault;
+               if W.Ph = Drilling then
+                  if W.Ctl.Holes > Holes then
+                     W.Status (W.Target) := Drilled;
+                     W.Done_Pits := W.Done_Pits + 1;
+                     Pit_Done (W);
+                     W.Ph := Lifting;
+                     W.Timer_Ms := 0;
+                  elsif W.Ctl.Current_Mode = MC.Fault then
+                     if W.Ctl.Fault_Reason = MC.Battery_Fault then
+                        W.Ph := Fault;
+                     else
+                        --  stall retries or timeout without a stone: soil too hard here, skip
+                        Halt (W);
+                        Skip_Pit (W, Hard_Skip);
+                        W.Hard_Skips := W.Hard_Skips + 1;
+                        W.Ph := Lifting;
+                        W.Timer_Ms := 0;
+                     end if;
+                  end if;
                end if;
             end;
 
@@ -337,7 +773,14 @@ package body Rainpocket.Autonomy is
             if W.Lift = Lift_Clear_Mm then
                W.Depth_Um := 0;
                if W.Target > 0 and then W.Status (W.Target) = Pending then
-                  W.Ph := Settling;   --  interrupted pit: drill it again
+                  if W.Shift_Pending then
+                     W.Shift_Pending := False;
+                     W.Shifted_Now := True;
+                     W.Pit_Rev := 0;
+                     W.Ph := Shifting;      --  move 100 mm along the row and try again
+                  else
+                     W.Ph := Settling;      --  interrupted pit: drill it again
+                  end if;
                   W.Timer_Ms := 0;
                else
                   W.Ph := Ready;
@@ -346,8 +789,8 @@ package body Rainpocket.Autonomy is
             end if;
 
          when Returning =>
-            Arrived := Travel (W, W.Go_X, W.Go_Y, Cruise_Mm_S / (if W.Limp then 2 else 1), False);
-            Drive_W := Natural (Drive_Power (Mass_Kg (W), W.Ground.Crr_Permille, W.Speed));
+            Arrived := Travel (W, W.Go_X, W.Go_Y, Natural'Max (20, Gate_Speed (W, Cruise_Mm_S)), False);
+            Drive_W := Drive_Watts (W);
             if Arrived then
                W.Ph := Swapping;
                W.Timer_Ms := 0;
@@ -364,19 +807,23 @@ package body Rainpocket.Autonomy is
 
          when Resuming =>
             Arrived := Travel (W, Pit_X (C, W.Lay, W.Target), Pit_Y (C, W.Lay, W.Target),
-                               Cruise_Mm_S, True);
-            Drive_W := Natural (Drive_Power (Mass_Kg (W), W.Ground.Crr_Permille, W.Speed));
+                               Natural'Max (20, Gate_Speed (W, Cruise_Mm_S)), True);
+            Drive_W := Drive_Watts (W);
             if Arrived then
                W.Heading := (if Row_Of (W.Lay, W.Target) mod 2 = 0 then 0 else 180);
                W.Ph := Settling;
                W.Timer_Ms := 0;
+               if not W.Cfg.Gnss then
+                  W.Drift_X_Um := 0;
+                  W.Drift_Y_Um := 0;
+               end if;
             end if;
 
          when Done =>
             null;
       end case;
 
-      if W.Ph in Stopped | Obstacle | Fault then
+      if W.Ph in Stopped | Obstacle | Fault | Interlock then
          W.Speed := 0;
          W.Ctl.Command := 0;
          if W.Ph /= Obstacle then
@@ -386,6 +833,7 @@ package body Rainpocket.Autonomy is
       if W.Ph not in Swapping | Stopped | Obstacle | Fault | Waiting | Done then
          W.Work_Ms := W.Work_Ms + Tick_Ms;
       end if;
+      Track_Position (W, Natural (abs (W.X - X0) + abs (W.Y - Y0)));
 
       --  energy bookkeeping (no draw while the pack is out)
       if W.Ph = Swapping then

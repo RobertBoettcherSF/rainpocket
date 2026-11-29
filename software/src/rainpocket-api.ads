@@ -6,7 +6,7 @@
 package Rainpocket.API is
 
    Version_Major : constant := 0;
-   Version_Minor : constant := 3;
+   Version_Minor : constant := 4;
 
    function Rp_Version return Integer
      with Export, Convention => C, External_Name => "rp_version";
@@ -40,5 +40,25 @@ package Rainpocket.API is
 
    function Rp_Lateral_Y (K : Integer) return Integer
      with Export, Convention => C, External_Name => "rp_lateral_y";
+
+   --  v0.4
+   function Rp_Set_Option (Key, Value : Integer) return Integer
+     with Export, Convention => C, External_Name => "rp_set_option";
+   --  0 terrain roughness 0..3, 1 moisture 0 dry / 1 normal / 2 wet, 2 RTK GNSS 0/1,
+   --  3 shroud skirt 0/1 (also live), 4 Actions demo stones 0/1. Options other than
+   --  the skirt take effect at the next rp_configure. 1 if accepted.
+   procedure Rp_Set_Sup_In (On : Integer)
+     with Export, Convention => C, External_Name => "rp_set_sup_in";
+   --  Supervisor walks up to the auger while On /= 0 (interlock test).
+   function Rp_Terrain (X, Y : Integer) return Integer
+     with Export, Convention => C, External_Name => "rp_terrain";
+   --  Ground height (mm) of the current field at (X, Y) mm.
+   function Rp_Soil_At (X, Y : Integer) return Integer
+     with Export, Convention => C, External_Name => "rp_soil_at";
+   --  Soil patch at (X, Y): 0 soft, 1 medium, 2 hard.
+   function Rp_Stone (CI, CJ, What : Integer) return Integer
+     with Export, Convention => C, External_Name => "rp_stone";
+   --  Stone in lattice cell (CI, CJ) (250 mm cells): What 0 exists, 1 x, 2 y,
+   --  3 depth, 4 size (mm). -1 when out of range.
 
 end Rainpocket.API;

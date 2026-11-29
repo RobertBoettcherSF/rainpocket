@@ -34,13 +34,14 @@ mkdir -p software/obj/wasm docs
 cd software/obj/wasm
 FLAGS="-c --target=wasm32 -O2 -gnat2022 -gnatwa -gnatwe -gnatw.X -gnatp --RTS=$RTS"
 for F in rainpocket.ads rainpocket-types.ads rainpocket-battery.adb rainpocket-motor_control.adb \
-         rainpocket-field.adb rainpocket-drive.adb rainpocket-autonomy.adb rainpocket-api.adb; do
+         rainpocket-field.adb rainpocket-terrain.adb rainpocket-drive.adb rainpocket-autonomy.adb rainpocket-api.adb; do
   "$CC" $FLAGS -I../../src "../../src/$F"
 done
 ar x "$RTS/adalib/libgnat.a" s-memcop.o s-memmov.o s-memset.o s-memcom.o
 set --
 for E in rp_version rp_init rp_configure rp_start rp_set_stop rp_set_bumper rp_press_reset \
-         rp_advance rp_get rp_pit rp_lateral_y; do set -- "$@" "--export=$E"; done
+         rp_advance rp_get rp_pit rp_lateral_y \
+         rp_set_option rp_set_sup_in rp_terrain rp_soil_at rp_stone; do set -- "$@" "--export=$E"; done
 "$LD" --no-entry --allow-undefined --strip-all "$@" \
   -z stack-size=1048576 --initial-memory=16777216 \
   -o rainpocket.wasm ./*.o

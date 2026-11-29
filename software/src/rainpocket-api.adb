@@ -3,6 +3,7 @@ with Rainpocket.Autonomy; use Rainpocket.Autonomy;
 with Rainpocket.Battery;  use Rainpocket.Battery;
 with Rainpocket.Drive;    use Rainpocket.Drive;
 with Rainpocket.Field;    use Rainpocket.Field;
+with Rainpocket.Terrain;  use Rainpocket.Terrain;
 with Rainpocket.Types;
 with Rainpocket.Motor_Control;
 
@@ -18,7 +19,7 @@ package body Rainpocket.API is
 
    procedure Rp_Init is
    begin
-      Cfg := (Plot => (others => <>), Soil => Crusted, Pack => LFP_100Ah, Seed => 1);
+      Cfg := (Plot => (others => <>), Soil => Crusted, Pack => LFP_100Ah, Seed => 1, others => <>);
       Input := (others => False);
       Reset (W, Cfg);
    end Rp_Init;
@@ -109,8 +110,8 @@ package body Rainpocket.API is
    begin
       case Key is
          when 0  => return Phase'Pos (W.Ph);
-         when 1  => return Integer (W.X);
-         when 2  => return Integer (W.Y);
+         when 1  => return Integer (W.X) + W.Err_X;    --  where the machine really is (v0.4)
+         when 2  => return Integer (W.Y) + W.Err_Y;
          when 3  => return W.Heading;
          when 4  => return W.Speed;
          when 5  => return W.Lift;
@@ -162,6 +163,57 @@ package body Rainpocket.API is
                               Rainpocket.Types.Milliamps (Integer'Max (-200_000, Integer'Min (200_000, W.Current)))));
          when 50 => return W.Align_Um / 1_000;
          when 51 => return W.Timer_Ms;
+         --  v0.4
+         when 52 => return W.Stab.Pitch_Pm;
+         when 53 => return W.Stab.Roll_Pm;
+         when 54 => return W.Stab.Margin;
+         when 55 => return W.Stab.Reserve;
+         when 56 => return Stab_State'Pos (W.Stab.State);
+         when 57 => return W.Near_Tip;
+         when 58 => return W.Tip_Skips;
+         when 59 => return W.Reach_Skips;
+         when 60 => return W.Hard_Skips;
+         when 61 => return W.Rocks_Hit;
+         when 62 => return W.Shifted;
+         when 63 => return W.Skipped;
+         when 64 => return W.Ejections;
+         when 65 => return W.Contained;
+         when 66 => return W.Eject_Range;
+         when 67 => return W.Eject_Dir;
+         when 68 => return W.Eject_Angle;
+         when 69 => return W.Eject_V;
+         when 70 => return Integer (W.Eject_X);
+         when 71 => return Integer (W.Eject_Y);
+         when 72 => return Integer (W.Sup_X);
+         when 73 => return Integer (W.Sup_Y);
+         when 74 => return (if W.Sup_Inside then 1 else 0);
+         when 75 => return W.Interlocks;
+         when 76 => return Danger_Mm (W);
+         when 77 => return (if W.Pos_N = 0 then 0 else Integer (W.Pos_Sum * 10 / Long_Long_Integer (W.Pos_N)));
+         when 78 => return W.Pos_Max;
+         when 79 => return (if W.Sp_N = 0 then 0 else Integer (W.Sp_Sum * 10 / Long_Long_Integer (W.Sp_N)));
+         when 80 => return W.Sp_Max;
+         when 81 => return W.H_Auger;
+         when 82 => return W.H_L;
+         when 83 => return W.H_R;
+         when 84 => return W.H_C;
+         when 85 => return W.Gap;
+         when 86 => return Patch'Pos (W.Patch_Now);
+         when 87 => return Integer (W.Cfg.Rough);
+         when 88 => return Moisture'Pos (W.Cfg.Moist);
+         when 89 => return (if W.Cfg.Gnss then 1 else 0);
+         when 90 => return (if W.Cfg.Skirt then 1 else 0);
+         when 91 => return W.Err_X;
+         when 92 => return W.Err_Y;
+         when 93 => return W.Stab.Cog_H;
+         when 94 => return W.Slip_Pm;
+         when 95 => return (if W.Rock and then W.Rock_Struck then 1 else 0);
+         when 96 => return Integer (W.Ctl.Retries);
+         when 97 => return (if W.Target in 1 .. W.Lay.Count then Pit_Note'Pos (W.Note (W.Target)) else 0);
+         when 98 => return W.Inspect_Left;
+         when 99 => return (if W.Rock then W.Rock_Depth else -1);
+         when 100 => return (if W.Shift_Pending then 1 else 0);
+         when 101 => return W.Eject_Max;
          when others => return -1;
       end case;
    end Rp_Get;
@@ -175,6 +227,9 @@ package body Rainpocket.API is
          when 0 => return Integer (Pit_X (W.Cfg.Plot, W.Lay, Pit_Index (I)));
          when 1 => return Integer (Pit_Y (W.Cfg.Plot, W.Lay, Pit_Index (I)));
          when 2 => return Pit_Status'Pos (W.Status (Pit_Index (I)));
+         when 3 => return Integer (W.Off_X (Pit_Index (I)));
+         when 4 => return Integer (W.Off_Y (Pit_Index (I)));
+         when 5 => return Pit_Note'Pos (W.Note (Pit_Index (I)));
          when others => return -1;
       end case;
    end Rp_Pit;
@@ -182,5 +237,60 @@ package body Rainpocket.API is
    function Rp_Lateral_Y (K : Integer) return Integer is
      (if K < 0 or else K >= Integer (Lateral_Count (W.Cfg.Plot, W.Lay)) then -1
       else Integer (Lateral_Y (W.Cfg.Plot, Pit_Count (K))));
+
+   function Rp_Set_Option (Key, Value : Integer) return Integer is
+   begin
+      case Key is
+         when 0 =>
+            if Value not in 0 .. 3 then
+               return 0;
+            end if;
+            Cfg.Rough := Roughness (Value);
+         when 1 =>
+            if Value not in 0 .. 2 then
+               return 0;
+            end if;
+            Cfg.Moist := Moisture'Val (Value);
+         when 2 => Cfg.Gnss := Value /= 0;
+         when 3 =>
+            Cfg.Skirt := Value /= 0;
+            W.Cfg.Skirt := Cfg.Skirt;     --  live: the skirt can be fitted or removed any time
+         when 4 => Cfg.Demo_Rocks := Value /= 0;
+         when others => return 0;
+      end case;
+      return 1;
+   end Rp_Set_Option;
+
+   procedure Rp_Set_Sup_In (On : Integer) is
+   begin
+      Input.Sup_In := On /= 0;
+   end Rp_Set_Sup_In;
+
+   function In_Range (V : Integer) return Boolean is (abs V <= 1_000_000);
+
+   function Rp_Terrain (X, Y : Integer) return Integer is
+     (if In_Range (X) and then In_Range (Y) then Height (W.Cfg.Seed, W.Cfg.Rough, Mm (X), Mm (Y)) else 0);
+
+   function Rp_Soil_At (X, Y : Integer) return Integer is
+     (if In_Range (X) and then In_Range (Y) then Patch'Pos (Patch_At (W.Cfg.Seed, Mm (X), Mm (Y))) else 1);
+
+   function Rp_Stone (CI, CJ, What : Integer) return Integer is
+   begin
+      if abs CI > 4_000 or else abs CJ > 4_000 then
+         return -1;
+      end if;
+      declare
+         S : constant Stone := Stone_In_Cell (W.Cfg.Seed, Stone_Permille (W), CI, CJ);
+      begin
+         case What is
+            when 0 => return (if S.Exists then 1 else 0);
+            when 1 => return Integer (S.X);
+            when 2 => return Integer (S.Y);
+            when 3 => return S.Depth;
+            when 4 => return S.Size;
+            when others => return -1;
+         end case;
+      end;
+   end Rp_Stone;
 
 end Rainpocket.API;

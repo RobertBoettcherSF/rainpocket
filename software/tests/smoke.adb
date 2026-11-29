@@ -10,6 +10,7 @@ with Rainpocket.Field;
 with Rainpocket.Drive;
 with Rainpocket.API;
 with Rainpocket_Field_Run;
+with Rainpocket.Terrain;
 
 procedure Smoke is
    Passed : Natural := 0;
@@ -109,7 +110,7 @@ begin
       use type A.Pit_Status;
       Small : constant A.Config :=
         (Plot => (Area => 100, others => <>), Soil => Rainpocket.Drive.Crusted,
-         Pack => LFP_100Ah, Seed => 3);
+         Pack => LFP_100Ah, Seed => 3, others => <>);
       W     : A.World;
       Go    : constant A.Inputs := (others => False);
       Ticks : Natural;
@@ -229,6 +230,213 @@ begin
       Check (Rainpocket.API.Rp_Pit (1, 2) in 0 .. 2 and then Rainpocket.API.Rp_Pit (0, 0) = -1,
              "api pit query");
       Check (Rainpocket.API.Rp_Get (999) = -1, "api unknown key");
+   end;
+
+
+   --  v0.4: terrain, stability, stones, ejection interlock, positioning, soil
+   declare
+      package A renames Rainpocket.Autonomy;
+      package F renames Rainpocket.Field;
+      package TR renames Rainpocket.Terrain;
+      use type A.Phase;
+      use type A.Pit_Status;
+      use type A.Pit_Note;
+      use type F.Pit_Count;
+      use type F.Mm;
+      use type TR.Stab_State;
+      use type TR.Patch;
+      Base  : constant A.Config :=
+        (Plot => (Area => 100, others => <>), Soil => Rainpocket.Drive.Crusted,
+         Pack => LFP_100Ah, Seed => 3, others => <>);
+      W     : A.World;
+      Go    : constant A.Inputs := (others => False);
+
+      procedure Until_Phase (P : A.Phase; Max : Natural := 200_000; I : A.Inputs := Go) is
+         Ticks : Natural := 0;
+      begin
+         while W.Ph /= P and then Ticks < Max loop
+            A.Step (W, I);
+            Ticks := Ticks + 1;
+         end loop;
+      end Until_Phase;
+
+      procedure Until_Done (T : F.Pit_Count; Max : Natural := 400_000) is
+         Ticks : Natural := 0;
+      begin
+         while (W.Target <= T and then W.Ph /= A.Done) and then Ticks < Max loop
+            A.Step (W, Go);
+            Ticks := Ticks + 1;
+         end loop;
+      end Until_Done;
+
+      Seed  : constant TR.Seed_Type := 99;
+      Max_S : Natural := 0;
+      Same  : Boolean := True;
+      Flat  : Boolean := True;
+   begin
+      --  terrain: deterministic, flat when off, slopes bounded (sampled over the 620 mm wheelbase)
+      for K in 0 .. 3_000 loop
+         declare
+            X  : constant F.Mm := F.Mm (K * 37 mod 45_000);
+            Y  : constant F.Mm := F.Mm (K * 113 mod 45_000);
+            H0 : constant Integer := TR.Height (Seed, 3, X, Y);
+            H1 : constant Integer := TR.Height (Seed, 3, X + 620, Y);
+            H2 : constant Integer := TR.Height (Seed, 3, X, Y + 620);
+         begin
+            Same := Same and then H0 = TR.Height (Seed, 3, X, Y);
+            Flat := Flat and then TR.Height (Seed, 0, X, Y) = 0;
+            Max_S := Natural'Max (Max_S, Natural'Max (abs (H1 - H0), abs (H2 - H0)) * 1_000 / 620);
+         end;
+      end loop;
+      Check (Same and then Flat, "terrain deterministic, flat when off");
+      Check (Max_S > 60 and then Max_S <= 180, "steep terrain slopes 3.4 .. 10.2 deg over the wheelbase:" & Max_S'Image & " permille");
+
+      --  stability: flat is stable; nose-down slope cuts the margin; light pack + 8 deg -> slow; 14 deg -> refuse
+      declare
+         Lvl  : constant TR.Stab_Result := TR.Stability ((Track => 1_000, Auger_Z => 350, Pack_Kg => 45, others => <>));
+         Down : constant TR.Stab_Result := TR.Stability ((H_Caster => 87, Track => 1_000, Auger_Z => 350, Pack_Kg => 45, others => <>));
+         Lt8  : constant TR.Stab_Result := TR.Stability ((H_Caster => 87, Track => 1_000, Auger_Z => 350, Pack_Kg => 25, others => <>));
+         Up   : constant TR.Stab_Result := TR.Stability ((H_Caster => -87, Track => 1_000, Auger_Z => 350, Pack_Kg => 25, others => <>));
+         St14 : constant TR.Stab_Result := TR.Stability ((H_Caster => 155, Track => 1_000, Auger_Z => 350, Pack_Kg => 25, others => <>));
+         Side : constant TR.Stab_Result := TR.Stability ((H_Left => -140, Track => 1_000, Auger_Z => 350, Pack_Kg => 45, others => <>));
+         High : constant TR.Stab_Result := TR.Stability ((H_Caster => 87, Track => 1_000, Auger_Z => 350, Pack_Kg => 45, Lift => 300, others => <>));
+      begin
+         Check (Lvl.State = TR.Stable and then Lvl.Margin > 100 and then Lvl.Pitch_Pm = 0, "level ground: stable, margin > 100 mm");
+         Check (Down.Margin < Lvl.Margin and then Down.Pitch_Pm > 130, "8 deg nose-down slope reduces the margin");
+         Check (Lt8.State in TR.Slow | TR.Refuse, "light pack on 8 deg nose-down: slow or refuse");
+         Check (Up.Margin > Lt8.Margin, "nose-up slope is safer than nose-down");
+         Check (St14.State = TR.Refuse, "14 deg nose-down: refuse");
+         Check (Side.Roll_Pm > 0 and then Side.Margin < Lvl.Margin, "side slope reduces the margin");
+         Check (High.Margin < Down.Margin, "raised auger lifts the centre of gravity");
+      end;
+
+      --  stones (Actions demo layout): small stone -> reverse + freed; big -> shift; big all round -> skip
+      A.Reset (W, (Base with delta Demo_Rocks => True, Skirt => False));
+      A.Step (W, (Run => True, others => False));
+      Until_Done (4);
+      Check (W.Status (1) = A.Drilled and then W.Note (1) = A.Plain, "demo pit 1 plain");
+      Check (W.Status (2) = A.Drilled and then W.Note (2) = A.Stone_Out and then W.Reversals >= 1,
+             "small stone: reverse and retry frees it, pit drilled");
+      Check (W.Ejections = 1 and then W.Eject_Range + 100 < A.Danger_No_Skirt_Mm,
+             "freed stone thrown without skirt, inside the danger zone:" & W.Eject_Range'Image & " mm");
+      Check (W.Status (3) = A.Drilled and then W.Note (3) = A.Shifted_Pit and then W.Shifted = 2
+             and then abs (Integer (W.Off_X (3)) - 100) <= 40, "big stone: pit shifted ~100 mm and drilled");
+      Check (W.Status (4) = A.Refused and then W.Note (4) = A.Stone_Skip and then W.Skipped = 1,
+             "big stone at both positions: shifted once, then skipped");
+      Check (W.Rocks_Hit = 4, "rocks hit counted per attempt (2 + 1 + 1 ... ):" & W.Rocks_Hit'Image);
+      Check (W.Ph /= A.Fault, "stones never leave the machine in Fault");
+
+      --  ejection statistics: hard stony soil, no skirt vs skirt
+      declare
+         No_Skirt_Thrown, Skirt_Thrown, Skirt_Held : Natural;
+         Max_No : Natural;
+      begin
+         A.Reset (W, (Base with delta Plot => (Area => 600, others => <>), Soil => Rainpocket.Drive.Laterite,
+                      Skirt => False));
+         Rainpocket_Field_Run.Run_Field (W);
+         No_Skirt_Thrown := W.Ejections;
+         Max_No := W.Eject_Max;
+         A.Reset (W, (Base with delta Plot => (Area => 600, others => <>), Soil => Rainpocket.Drive.Laterite,
+                      Skirt => True));
+         Rainpocket_Field_Run.Run_Field (W);
+         Skirt_Thrown := W.Ejections;
+         Skirt_Held := W.Contained;
+         Check (No_Skirt_Thrown > 0 and then Max_No + 100 < A.Danger_No_Skirt_Mm,
+                "no skirt: every throw lands inside the 1.35 m zone (max" & Max_No'Image & " mm)");
+         Check (Skirt_Held > Skirt_Thrown and then W.Eject_Max + 100 < A.Danger_Skirt_Mm,
+                "skirt holds most stones; the rest land inside 0.6 m");
+         Check (W.Ph = A.Done, "stony laterite field finishes without Fault");
+      end;
+
+      --  ejection interlock: supervisor walks in while drilling -> auger stops, resumes when clear
+      A.Reset (W, Base);
+      A.Step (W, (Run => True, others => False));
+      Until_Phase (A.Drilling);
+      declare
+         T     : constant F.Pit_Count := W.Target;
+         D0    : Natural;
+         In_I  : constant A.Inputs := (Sup_In => True, others => False);
+         Ticks : Natural := 0;
+      begin
+         while W.Ph /= A.Interlock and then Ticks < 2_000 loop
+            A.Step (W, In_I);
+            Ticks := Ticks + 1;
+         end loop;
+         Check (W.Ph = A.Interlock and then W.Rpm = 0 and then W.Ctl.Command = 0 and then W.Interlocks = 1,
+                "supervisor in the danger zone: auger stopped (interlock)");
+         D0 := W.Depth_Um;
+         for K in 1 .. 300 loop
+            A.Step (W, In_I);
+         end loop;
+         Check (W.Ph = A.Interlock and then W.Depth_Um = D0, "stays stopped while the supervisor is inside");
+         Until_Phase (A.Drilling, 2_000);
+         Check (W.Ph = A.Drilling and then not W.Sup_Inside, "resumes 1 s after the supervisor has left");
+         Until_Phase (A.Lifting, 2_000);
+         Check (W.Status (T) = A.Drilled, "pit finished after the interlock");
+      end;
+
+      --  positioning: RTK keeps pits within a few cm; encoders only drift along the row
+      declare
+         Rtk_Max, Enc_Max : Natural;
+      begin
+         A.Reset (W, (Base with delta Plot => (Area => 400, others => <>), Soil => Rainpocket.Drive.Sandy));
+         Rainpocket_Field_Run.Run_Field (W);
+         Rtk_Max := W.Pos_Max;
+         A.Reset (W, (Base with delta Plot => (Area => 400, others => <>), Soil => Rainpocket.Drive.Sandy,
+                      Gnss => False));
+         Rainpocket_Field_Run.Run_Field (W);
+         Enc_Max := W.Pos_Max;
+         Check (Rtk_Max <= 40 and then W.Sp_N > 0, "RTK: every pit within 40 mm:" & Rtk_Max'Image);
+         Check (Enc_Max > 2 * Rtk_Max, "encoders only: error grows along the row:" & Enc_Max'Image);
+      end;
+
+      --  soil variability
+      declare
+         S0 : constant Rainpocket.Drive.Soil_Params := Rainpocket.Drive.Soil (Rainpocket.Drive.Crusted);
+         Wt : constant Rainpocket.Drive.Soil_Params := Rainpocket.Drive.Local_Soil (S0, TR.Wet, TR.Medium, 100);
+         Hd : constant Rainpocket.Drive.Soil_Params := Rainpocket.Drive.Local_Soil (S0, TR.Dry, TR.Hard, 100);
+         Ls : constant Rainpocket.Drive.Soil_Params := Rainpocket.Drive.Local_Soil (S0, TR.Dry, TR.Hard, 49);
+      begin
+         Check (Wt.Base_Torque < S0.Base_Torque and then Wt.Crr_Permille > S0.Crr_Permille
+                and then Wt.Slip_Permille > S0.Slip_Permille, "wet: easier drilling, more rolling resistance and slip");
+         Check (Hd.Base_Torque + Hd.Crust_Torque > S0.Base_Torque + S0.Crust_Torque, "dry hard patch: more torque");
+         Check (Ls.Crust_Torque < Hd.Crust_Torque, "reversals loosen the crust");
+      end;
+      declare
+         Seen : array (TR.Patch) of Boolean := [others => False];
+      begin
+         for K in 0 .. 400 loop
+            Seen (TR.Patch_At (5, F.Mm (K * 211 mod 60_000), F.Mm (K * 97 mod 60_000))) := True;
+         end loop;
+         Check (Seen (TR.Soft) and then Seen (TR.Medium) and then Seen (TR.Hard), "soft, medium and hard patches all occur");
+      end;
+
+      --  rough steep ground with the light pack: near-tip events, never a drilled slope-skip pit
+      A.Reset (W, (Base with delta Plot => (Area => 2_023, Drip => True, others => <>), Pack => LFP_50Ah,
+                   Rough => 3, Seed => 7));
+      Rainpocket_Field_Run.Run_Field (W);
+      declare
+         Bad : Boolean := False;
+      begin
+         for I in 1 .. W.Lay.Count loop
+            Bad := Bad or else (W.Status (I) = A.Drilled and then W.Note (I) = A.Slope_Skip);
+         end loop;
+         Check (W.Ph = A.Done and then W.Near_Tip > 0 and then not Bad,
+                "steep ground, light pack: near-tip events (" & W.Near_Tip'Image & "), field completes");
+      end;
+
+      --  host interface v0.4
+      Rainpocket.API.Rp_Init;
+      Check (Rainpocket.API.Rp_Set_Option (0, 2) = 1 and then Rainpocket.API.Rp_Set_Option (0, 9) = 0
+             and then Rainpocket.API.Rp_Set_Option (7, 1) = 0, "api options validated");
+      Check (Rainpocket.API.Rp_Configure (300, 700, 1, 1_000, 1, 0, 11) = 1
+             and then Rainpocket.API.Rp_Get (87) = 2, "api roughness applied at configure");
+      Check (Rainpocket.API.Rp_Stone (0, 0, 0) in 0 .. 1 and then Rainpocket.API.Rp_Stone (9_999, 0, 0) = -1,
+             "api stone query");
+      Check (Rainpocket.API.Rp_Get (76) = A.Danger_Skirt_Mm and then Rainpocket.API.Rp_Set_Option (3, 0) = 1
+             and then Rainpocket.API.Rp_Get (76) = A.Danger_No_Skirt_Mm
+             and then Rainpocket.API.Rp_Get (76) > Rainpocket.API.Rp_Get (76) / 2 + A.Danger_Skirt_Mm / 2,
+             "api skirt is live; the skirt shrinks the danger zone");
    end;
 
    if Failed = 0 then
