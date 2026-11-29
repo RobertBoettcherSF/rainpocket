@@ -10,7 +10,7 @@
   - SCAD: the manual belt-clutch lever rod is only built when `autonomy=false`; with the pit offset it crossed over the auger head (Machine view).
 - Self-test: `rp.clearance` — zone A (Ø200 mm cutter path, −0.20…+0.51 m) and zone B (Ø320 mm drive head, up to 150 mm above the lifted column top) around the auger axis. Field and Actions: every visible non-auger mesh's world box at phases 2, 3, 15, 4, 5, 6, 16, both row directions, drip on and off (~1,400 checks each); Actions also at every step; Machine: every STL triangle edge sampled at 10 mm, both battery variants. `tools/smoke_web.py` fails on any hit (11 failures on the v0.3 page, 0 now).
 - Smoke: `software/test.sh` → `smoke: 46 ok`, 0 warnings. Browser: `tools/smoke_web.py` → 44 checks ok, 0 console errors.
-- Test: (link follows)
+- Test: <https://rawcdn.githack.com/RobertBoettcherSF/rainpocket/c57a219f606891ef37e650d0e3161a7ed27b22e6/docs/index.html> (stamp `v0.3 b20261129-1350 f582a54`) · live: <https://robertboettchersf.github.io/rainpocket/>
 
 ## v0.3 — machine viewer, blueprints, step-through (2026-11-29)
 
