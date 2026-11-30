@@ -60,3 +60,7 @@
 - v0.1.1 (2026-11-29): two-stage belt drive (~6–10:1 est.) in MECHANICS.md and the cart model (intermediate double pulley, spring tensioner, lever rod, rear stand, battery shelf); wheel load sizing; simulator belt 8:1, Kv 50 → ~1.23 Wh per pit (stand-in). Smoke: `smoke: 20 ok`.
 - Next: phase 1 energy budget review with Robert; phase 5 sensors/UI module; phase 6 WebAssembly 3D page.
 - Blocked/unknown: every mechanical figure of the reference machine except hole size and throughput (docs/QUESTIONS.md).
+
+## Release notes (formerly in the README)
+
+Status: **v0.4 rough ground, stones, safety zone, stress test** — uneven seeded terrain with tip-over margin, stones (reverse / shift the pit / skip), stone-throw danger ring with supervisor interlock, soil patches and moisture, GNSS/encoder positioning error, a stress-test button, smooth clamped zoom and a chassis-mounted bumper. Before that, **v0.3 machine viewer, blueprints, step-through** — on the live page: **Machine** (3D parts from the OpenSCAD model, exploded view, click a part for mass, size, rating, material, cost and whether each value is a reference figure or an estimate), **Blueprints** (dimensioned side/top/front and auger/drivetrain sheets, SVG + PDF), **Actions** (one pit step by step, values from the Ada state machine), plus the v0.2 field simulation. See [STATUS.md](STATUS.md).

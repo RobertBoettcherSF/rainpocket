@@ -4,7 +4,7 @@ An open, **solar-electric, lighter** machine for drilling **zaï planting pits**
 
 **Live 3D simulation:** <https://robertboettchersf.github.io/rainpocket/> (the Ada core, compiled to WebAssembly, drives every number and every move; three.js draws it).
 
-- Status: **v0.4 rough ground, stones, safety zone, stress test** — uneven seeded terrain with tip-over margin, stones (reverse / shift the pit / skip), stone-throw danger ring with supervisor interlock, soil patches and moisture, GNSS/encoder positioning error, a stress-test button, smooth clamped zoom and a chassis-mounted bumper. Before that, **v0.3 machine viewer, blueprints, step-through** — on the live page: **Machine** (3D parts from the OpenSCAD model, exploded view, click a part for mass, size, rating, material, cost and whether each value is a reference figure or an estimate), **Blueprints** (dimensioned side/top/front and auger/drivetrain sheets, SVG + PDF), **Actions** (one pit step by step, values from the Ada state machine), plus the v0.2 field simulation. See [STATUS.md](STATUS.md).
+- Current version: **v0.4** (rough ground, stones, safety zone, stress test). Release notes and progress: [STATUS.md](STATUS.md).
 - Spec sheet (every figure with its source; unknowns marked TBD): [docs/SPEC.md](docs/SPEC.md)
 - Energy budget (estimates labelled): [docs/ENERGY.md](docs/ENERGY.md)
 - Drivetrain and reference design evolution: [docs/MECHANICS.md](docs/MECHANICS.md)
@@ -88,8 +88,8 @@ Previews: `preview.png` (v0.3: hub motors, lift actuator beside the auger column
 ## Licences
 
 - Software: MIT ([LICENSE](LICENSE)), © Robert Boettcher.
-- Hardware design files in `hardware/`: CERN-OHL-P-2.0 ([hardware/LICENSE](hardware/LICENSE)). Chosen as the permissive default; may change to CERN-OHL-S-2.0 if Robert prefers share-alike.
+- Hardware design files in `hardware/`: CERN-OHL-P-2.0 ([hardware/LICENSE](hardware/LICENSE)). Chosen as the permissive default; it may change to the share-alike CERN-OHL-S-2.0 later.
 
 ## Credit
 
-Ideas inspired by Practica Foundation's Zainer (reference design) and the zaï practice of Sahelian farmers; RainPocket is an independent reimplementation, not affiliated with or endorsed by Practica. No Practica drawings, photos or text are included; figures are cited with links. Written by an AI coding assistant (Grok Bot) working with Robert Boettcher, who sets the design and tests every step, following the `ada-bot-brain` rules.
+Ideas inspired by Practica Foundation's Zainer (reference design) and the zaï practice of Sahelian farmers; RainPocket is an independent reimplementation, not affiliated with or endorsed by Practica. No Practica drawings, photos or text are included; figures are cited with links. Written by an AI coding assistant (Grok Bot) working with Robert Boettcher, who sets the design and tests every step.
